@@ -1,0 +1,364 @@
+@charset "UTF-8";
+/* CSS Document */
+
+.body {
+	
+display:block;
+	margin:0px;
+  font-size: 32px;
+  line-height: 1.5;
+font-family: "Lucida Grande", "Lucida Sans Unicode", "Lucida Sans", "DejaVu Sans", Verdana, "sans-serif";
+}
+
+
+.colorguide {
+  flex-wrap: wrap;
+	align-content: center;
+  position: fixed;
+  z-index: 1;
+  top:0;
+  left:0;	
+  padding-top: 100px;
+	padding-right: 100px;
+  padding-left: 520px;
+  transform: translate3d(0px, -1000px, 0px);
+  transition: transform 0.8s ease;
+}
+
+.x_out {
+	z-index: 20;
+	position: fixed;
+	cursor: pointer;
+	top: 60px;
+	left: 30px;
+	transform: translate3d(0px, -1000px, 0px);
+    transition: transform 0.8s ease;
+}
+
+
+
+a:link {
+    text-decoration: none;
+	color:#000000;
+}
+
+
+
+.header {
+  position: fixed;
+  overflow: scroll;
+  cursor: pointer;
+  z-index: 2;
+  top:0;
+  right:0;	
+  padding-top: 50px;
+  padding-left: 20px;
+
+}
+
+.menu_toggle {
+	position: fixed;
+    overflow: scroll;
+	cursor: pointer;
+    z-index: 3;
+    top:0;
+    left:0;	
+	mix-blend-mode: multiply;
+	padding-top: 225px;
+	padding-left: 50px;
+	transition: transform 0.3s ease;
+	
+}
+ 
+
+.question {
+	top: 80px;
+	left: 30px;
+	position: fixed;
+    overflow: scroll;
+	transition: transform 0.3s ease;
+	
+}
+
+
+.nav-a {
+    position: absolute;
+	z-index: 4;
+	left:30px;
+	top:125px;	
+}
+
+
+.nav-b {
+    position: absolute;
+    z-index: 5;
+	left:30px;
+	top:225px;	
+}
+
+.nav-c {
+    position: absolute;
+	z-index: 6;
+	left:30px;
+	top:325px;	
+}
+
+
+
+.menu {
+	position: fixed;
+	overflow: scroll;
+	top:160px;
+	left:0;
+	padding-top:65px;
+    z-index: 7;
+	transform: translate3d(-100%, 0px, 0px);
+	transition: transform 0.5s ease;
+	mix-blend-mode: multiply;
+	
+}
+
+
+.slide-A {
+  	position: absolute;
+	width: 100vw;
+	overflow: auto;
+	float: left;
+	top: 1085px;
+	left: 8px;
+	z-index: -2;
+
+	
+ }
+
+.nextslide {
+	position: sticky;
+	width: 100vw;
+	overflow: auto;
+	float: left;
+	top: 1500px;
+	left: 8px;
+	z-index: -4;
+}
+.footer_main {
+	position: relative;
+	top: 1900px;
+	font-family:"Lucida Grande", "Lucida Sans Unicode", "Lucida Sans", "DejaVu Sans", Verdana, "sans-serif";
+	left: 60px;
+	
+}
+
+.label {
+	
+	font-family:"Lucida Grande", "Lucida Sans Unicode", "Lucida Sans", "DejaVu Sans", Verdana, "sans-serif";
+	position: absolute;
+	z-index: 20;
+	top: 1870px;
+	left: 1092px;
+	
+	
+}
+
+ 
+.insta {
+	position: absolute;
+	top: 57px;
+	left: 120px
+}
+
+
+.linkedIn {
+	position: absolute;
+	top: 60px;
+	left: 40px;
+	
+}
+
+
+.text {
+	position: absolute;
+	top: 150px;
+	left: 20px;
+}
+
+.xoutmenu {
+	position: absolute;
+	top: 95px;
+	left: 200px;
+}
+
+
+.informationLW {
+	position: fixed;
+	overflow: scroll;
+	top: 550px;
+	left: 0px;
+	z-index: 8;
+	font-family:"Lucida Grande", "Lucida Sans Unicode", "Lucida Sans", "DejaVu Sans", Verdana, "sans-serif";
+	transform: translate3d(-100%, 0px, 0px);
+	transition: transform 0.5s ease;
+	mix-blend-mode: multiply;
+
+}
+
+
+
+.open {
+  transform: translateX(0);
+}
+
+.hide {
+	transform: scale(0);
+}
+
+.open2 {
+	transform: translateX(0);
+}
+
+.open3 {
+	transform: translateY(0);	
+}
+
+@media (max-height: 720px) {
+	
+	.colorguide {
+        z-index: 13px;
+		width: 400px;
+		height: 400px;
+		top: 0px;
+	
+		
+	}
+	
+	.x_out {
+		z-index: 13px;
+		width: 80px;
+		height: 40px;
+		right: 50px;
+		top: 10px;
+	}
+	
+	.question {
+		left: 333px;
+		top: 300px;
+	}
+	
+	.insta {
+	
+	top: 20px;
+	left: 120px
+}
+
+
+.linkedIn {
+	
+	top: 20px;
+	left: 40px;
+	
+}
+
+
+.text {
+	
+	top: 50px;
+	left: 20px;
+}
+	
+.informationLW {
+
+	top: 400px;
+	left: 0px;
+		
+}
+}
+
+@media (max-width: 1260px){
+	.body {
+		background-color: aqua;
+	}
+	
+	.colorguide {
+        z-index: 13px;
+		width: 700px;
+		eight: 700px;
+        padding-left: 250px;
+		top:0px;
+		
+	}
+	
+	.x_out {
+		z-index: 13px;
+		width: 80px;
+		height: 40px;
+		right: 50px;
+		top: 75px;
+		padding: 20px;
+	}
+	
+	.question {
+		left: 455px;
+	}
+	
+	
+ 
+.insta {
+	position: absolute;
+	top: 57px;
+	left: 120px
+}
+
+
+.linkedIn {
+	position: absolute;
+	top: 60px;
+	left: 40px;
+	
+}
+
+
+.text {
+	position: absolute;
+	top: 150px;
+	left: 20px;
+}
+.informationLW {
+	position: fixed;
+	overflow: scroll;
+	top: 550px;
+	left: 0px;
+	z-index: 8;
+}}
+
+@media (max-width: 640px) {
+	
+	.slide-A {
+		width: 100vw;
+	}
+	
+	.colorguide {
+		position: fixed;
+        z-index: 15;
+		padding: 0;
+		top: 300px;
+	    width: 600px;
+		left: 20px;
+		
+	
+	}
+	
+	.question {
+		left: 200px;
+		top: 400px;
+	}
+	
+	.x_out {
+		
+		width: 50px;
+		height: 50px;
+		right: 40px;
+		top: 90px;
+		padding: 20px;
+	}
+	
+	
+}

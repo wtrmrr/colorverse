@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Colorverse</title>
+  <meta name="description" content="Colorverse is a generative color-field artwork. Steer it by hand, or let it evolve and step in. Letter keys, flow, and the pointer share one geometry.">
+  <link rel="stylesheet" href="css/colorverse.css">
+  <script>
+    try {
+      if (sessionStorage.getItem('colorverse-guide') === 'open') {
+        document.documentElement.dataset.guide = 'open';
+      }
+    } catch (error) {}
+  </script>
+  <script src="vendor/p5.min.js"></script>
+  <script src="vendor/p5.sound.min.js"></script>
+</head>
+<body data-mode="autonomous">
+  <main id="canvas-host"></main>
+
+  <header class="chrome">
+    <div class="bar">
+      <h1>Colorverse</h1>
+      <button type="button" id="guide-toggle" aria-expanded="false" aria-controls="panel">Controls</button>
+      <a class="portfolio" href="../index.html">Portfolio</a>
+    </div>
+  </header>
+
+  <section id="panel" aria-label="Artwork controls" hidden>
+    <div class="panel-head">
+      <p id="guide-lead">The field keeps evolving. These controls stay out of its way.</p>
+      <button type="button" class="guide-close" id="guide-close">Hide</button>
+    </div>
+
+    <div class="group">
+      <p class="group-label" id="mode-label">Mode</p>
+      <div class="choices" role="group" aria-labelledby="mode-label">
+        <button type="button" data-mode-choice="autonomous" aria-pressed="true">Autonomous</button>
+        <button type="button" data-mode-choice="manual" aria-pressed="false">Manual</button>
+        <button type="button" data-mode-choice="legacy" aria-pressed="false">Legacy</button>
+      </div>
+    </div>
+
+    <div class="choices actions" role="group" aria-label="Field actions">
+      <button type="button" id="regenerate-field" aria-keyshortcuts="R">Regenerate</button>
+      <button type="button" id="pause-field" aria-pressed="false" aria-keyshortcuts=" ">Pause</button>
+      <button type="button" id="clear-field" aria-keyshortcuts="C">Clear</button>
+      <button type="button" id="save-field" aria-keyshortcuts="S">Export</button>
+    </div>
+
+    <div id="generative-controls">
+      <div class="group" id="behaviors">
+        <p class="group-label" id="algorithm-label">Algorithms</p>
+        <div class="choices" role="group" aria-labelledby="algorithm-label">
+          <button type="button" data-algorithm="flow" aria-pressed="false" aria-keyshortcuts="Z">Flow</button>
+          <button type="button" data-algorithm="recurse" aria-pressed="false" aria-keyshortcuts="X">Recurse</button>
+          <button type="button" data-algorithm="attract" aria-pressed="false" aria-keyshortcuts="Q">Attract</button>
+          <button type="button" data-algorithm="oscillate" aria-pressed="false" aria-keyshortcuts="V">Oscillate</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <p class="group-label" id="palette-label">Palette</p>
+        <div class="choices palettes" id="palettes" role="group" aria-labelledby="palette-label">
+          <button type="button" data-palette="turquoise" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>Turquoise</button>
+          <button type="button" data-palette="mineral" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Mineral</button>
+          <button type="button" data-palette="dusk" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Dusk</button>
+          <button type="button" data-palette="ember" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Ember</button>
+        </div>
+      </div>
+
+      <div class="slider">
+        <label for="density">Density <span id="density-value">8 forms</span></label>
+        <input id="density" type="range" min="4" max="24" step="1" value="8" aria-valuetext="8 forms">
+      </div>
+      <div class="slider">
+        <label for="speed">Speed <span id="speed-value">1.0×</span></label>
+        <input id="speed" type="range" min="0.2" max="2" step="0.05" value="1" aria-valuetext="1.0×">
+      </div>
+      <div class="slider">
+        <label for="trail">Trail <span id="trail-value">Holds</span></label>
+        <input id="trail" type="range" min="0" max="1" step="0.01" value="1" aria-valuetext="Holds">
+      </div>
+
+      <div class="group" id="sound-panel">
+        <p class="group-label" id="sound-label">Sound</p>
+        <div class="choices" role="group" aria-labelledby="sound-label">
+          <button type="button" data-tone="ambient" aria-pressed="false">Ambient</button>
+          <button type="button" data-tone="rhythmic" aria-pressed="false">Rhythmic</button>
+          <button type="button" data-tone="experimental" aria-pressed="false">Experimental</button>
+        </div>
+        <div class="slider">
+          <label for="volume">Volume <span id="volume-value">100%</span></label>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-valuetext="100%">
+        </div>
+        <p id="sound-note" class="note">Sound stays off until a mode is chosen. M toggles it.</p>
+      </div>
+
+      <form id="seed-form" class="seed-form">
+        <label for="seed-input">Seed</label>
+        <input id="seed-input" name="seed" autocomplete="off" spellcheck="false" aria-describedby="seed-help">
+        <button type="submit">Apply</button>
+        <button type="button" id="seed-copy">Copy</button>
+        <button type="button" id="seed-new">New</button>
+      </form>
+      <p id="seed-help" class="note">Paste a seed or a link. Copy keeps this composition.</p>
+      <p id="pointer-note" class="note">Move to steer. Click to add a form. Drag to draw and pull.</p>
+    </div>
+
+    <div class="group">
+      <p class="group-label" id="letter-label">Letters</p>
+      <div class="keys" id="key-chips" role="group" aria-labelledby="letter-label"></div>
+    </div>
+    <p id="guide-hints" class="note">Space pause · R regenerate · C clear · S export · M sound</p>
+  </section>
+
+  <p id="status" class="sr-only" aria-live="polite"></p>
+  <p id="boot-error" class="boot-error" hidden></p>
+  <noscript><p class="noscript">Colorverse needs JavaScript to draw the color field.</p></noscript>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
