@@ -6,7 +6,9 @@ There is no build step. The only libraries are the copies of p5.js 2.4.0 and p5.
 
 ## Setup
 
-The page uses ES modules, so it needs to be served over HTTP. Opening `index.html` from the Finder will not run it.
+The published piece is at <https://wtrmrr.github.io/colorverse/>.
+
+The page uses ES modules, so it needs to be served over HTTP. Opening `index.html` from the Finder, or from GitHub’s file view, will not run it.
 
 With MAMP, the folder is already on the server:
 
