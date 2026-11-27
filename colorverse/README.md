@@ -45,6 +45,8 @@ Letter keys stamp a shape: L, A, K, D, E, F, G, H, J. In Legacy mode the origina
 
 Move to steer. Click to add a form. Drag to draw and pull. Sound stays off until you turn it on.
 
+Characterverse is a separate page in `characterverse/`. The bar links to it. That page has its own files and does not change these geometric modes. Place `Nexivixen.png` in `characterverse/assets/` before the figure can appear.
+
 Palette keys are 1 Turquoise, 2 Mineral, 3 Dusk, 4 Ember. Legacy always uses the original turquoise.
 
 ## Composition
@@ -92,6 +94,7 @@ index.html          page, panel, and script tags
 css/colorverse.css  panel and field styling
 vendor/             p5.js 2.4.0 and p5.sound 0.4.2
 legacy/             original sketch, left as it was
+characterverse/     living-sprite page, separate from these modes
 js/main.js          boot, library check, embed frame
 js/sketch.js        canvas, pixel density, resize, draw loop
 js/field.js         forms, trail, and the still frame used for export
