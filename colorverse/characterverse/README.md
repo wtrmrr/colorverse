@@ -2,17 +2,19 @@
 
 A separate page from Colorverse. The illustrated character performs on a color field. Colorverse keeps its geometric modes and does not load this picture.
 
-There is no build step. The page uses the p5.js 2.4.0 and p5.sound 0.4.2 copies in `../colorverse/vendor/`. Place the original artwork at `assets/Nexivixen.png`. Until that file is there, the field still runs and shows a short note.
+There is no build step. The page uses the p5.js 2.4.0 and p5.sound 0.4.2 copies in `../vendor/`. Place the original artwork at `assets/Nexivixen.png`. Until that file is there, the field still runs and shows a short note.
 
 ## Setup
 
-The page uses ES modules, so it needs to be served over HTTP from the repository root, next to `colorverse/`.
+This page lives in the Colorverse folder, at `colorverse/characterverse/`. It uses ES modules, so it needs to be served over HTTP. From the `colorverse` folder:
 
 ```
 python3 -m http.server 8080
 ```
 
 Then open `http://localhost:8080/characterverse/`.
+
+With MAMP, the same folder is `http://localhost:8888/portfolio_update_2026/colorverse/characterverse/`.
 
 ## Controls
 
@@ -79,4 +81,4 @@ js/palettes.js             turquoise, mineral, dusk, ember
 js/animation.js            ground, trail fade, resize
 ```
 
-The p5 libraries stay in Colorverse and are loaded from `../colorverse/vendor/`.
+The p5 libraries stay with Colorverse and are loaded from `../vendor/`.
