@@ -4,7 +4,7 @@ import { fitDensity } from './field.js';
 import { cssColor, getPalette, palettes, resolvePalette } from './palettes.js';
 import { copyComposition, randomizeSeed, restoreComposition, writeSetup } from './seed.js';
 import { keysForMode, motifs } from './shapes.js';
-import { emit, generative, rememberGuide, state } from './state.js';
+import { CHARACTER_BEHAVIORS, CHARACTER_LIMITS, emit, generative, rememberGuide, state } from './state.js';
 
 const BEHAVIOR_LABELS = {
   flow: 'Flow',
@@ -50,6 +50,10 @@ const COPY = {
     lead: 'The original piece. Arm a letter, then hold on the field. The turquoise ground does not fade.',
     hints: 'Hold on the field to draw · C or ⌫ clear · ? hide',
   },
+  character: {
+    lead: 'Characterverse keeps the field, and lets the figure perform in it.',
+    hints: 'Space pause · R regenerate · C clear · S export · M sound · Shift-click foreground',
+  },
 };
 
 function appearance() {
@@ -60,6 +64,11 @@ function syncAppearance() {
   const palette = appearance();
   document.body.style.background = cssColor(palette.ground);
   document.body.dataset.mode = state.mode;
+  document.documentElement.dataset.behavior = state.mode === 'character' ? state.character.behavior : '';
+  const title = state.mode === 'character' ? 'Characterverse' : 'Colorverse';
+  document.title = title;
+  const heading = document.querySelector('.bar h1');
+  if (heading) heading.textContent = title;
   document.documentElement.dataset.conduct = state.mode;
   document.documentElement.dataset.paused = state.paused ? '1' : '0';
 }
@@ -154,12 +163,31 @@ function syncChrome() {
   });
 
   const behaviors = document.getElementById('behaviors');
-  if (behaviors) behaviors.hidden = legacy;
+  if (behaviors) behaviors.hidden = legacy || state.mode === 'character';
+  const letters = document.getElementById('letters');
+  if (letters) letters.hidden = state.mode === 'character';
+  const characterControls = document.getElementById('character-controls');
+  if (characterControls) characterControls.hidden = state.mode !== 'character';
+  document.documentElement.dataset.behavior = state.mode === 'character' ? state.character.behavior : '';
+  document.querySelectorAll('[data-character-behavior]').forEach((button) => {
+    button.setAttribute('aria-pressed', button.dataset.characterBehavior === state.character.behavior ? 'true' : 'false');
+  });
+  const densityInput = document.getElementById('density');
+  if (densityInput) {
+    densityInput.min = state.mode === 'character' ? String(CHARACTER_LIMITS.min) : '4';
+    densityInput.max = state.mode === 'character' ? String(CHARACTER_LIMITS.max) : '24';
+  }
+  const densityName = document.getElementById('density-name');
+  if (densityName) densityName.textContent = state.mode === 'character' ? 'Characters' : 'Density';
+  const speedName = document.getElementById('speed-name');
+  if (speedName) speedName.textContent = state.mode === 'character' ? 'Movement' : 'Speed';
+  const trailName = document.getElementById('trail-name');
+  if (trailName) trailName.textContent = state.mode === 'character' ? 'Trails' : 'Trail';
   document.querySelectorAll('[data-algorithm]').forEach((button) => {
     button.setAttribute('aria-pressed', state.algorithms[button.dataset.algorithm] ? 'true' : 'false');
   });
   const pointerNote = document.getElementById('pointer-note');
-  if (pointerNote) pointerNote.hidden = legacy;
+  if (pointerNote) pointerNote.hidden = legacy || state.mode === 'character';
   syncSliders();
   syncSeedField();
 
@@ -189,7 +217,7 @@ export function toggleGuide() {
 }
 
 export function setMode(mode) {
-  if (mode !== 'manual' && mode !== 'autonomous' && mode !== 'legacy') return;
+  if (mode !== 'manual' && mode !== 'autonomous' && mode !== 'legacy' && mode !== 'character') return;
   if (state.mode === mode) return;
   state.mode = mode;
   state.paused = false;
@@ -199,11 +227,12 @@ export function setMode(mode) {
   state.pointerDown = false;
   state.drawing = false;
   state.dragForce = null;
+  state.dragCharacterId = null;
   syncInterface();
   writeSetup();
   emit('mode');
   const palette = appearance();
-  const label = mode === 'legacy' ? 'Legacy' : mode === 'manual' ? 'Manual' : 'Autonomous';
+  const label = mode === 'legacy' ? 'Legacy' : mode === 'manual' ? 'Manual' : mode === 'character' ? 'Characterverse' : 'Autonomous';
   announce(mode === 'legacy'
     ? 'Legacy mode. Field cleared to turquoise.'
     : `${label} mode. ${palette.name} field.`);
@@ -246,17 +275,32 @@ function syncRange(id, value) {
 }
 
 function syncSliders() {
-  syncRange('density', state.density);
-  sliderText('density', `${state.density} forms`);
+  if (state.mode === 'character') {
+    syncRange('density', state.character.count);
+    const noun = state.character.count === 1 ? 'character' : 'characters';
+    sliderText('density', `${state.character.count} ${noun}`);
+  } else {
+    syncRange('density', state.density);
+    sliderText('density', `${state.density} forms`);
+  }
   syncRange('speed', state.speed);
   sliderText('speed', `${tidy(state.speed, 0.05)}×`);
   syncRange('trail', state.trail);
   sliderText('trail', state.trail > 0.92 ? 'Holds' : state.trail < 0.08 ? 'Fades' : `${Math.round(state.trail * 100)}%`);
+  syncRange('character-scale', state.character.scale);
+  sliderText('character-scale', `${tidy(state.character.scale, 0.05)}×`);
+  syncRange('motion', state.character.intensity);
+  sliderText('motion', `${Math.round(state.character.intensity * 100)}%`);
+  syncRange('music', state.character.music);
+  sliderText('music', `${Math.round(state.character.music * 100)}%`);
   syncRange('volume', state.sound.volume);
   sliderText('volume', `${Math.round(state.sound.volume * 100)}%`);
   const root = document.documentElement;
-  root.dataset.density = String(state.density);
+  root.dataset.density = String(state.mode === 'character' ? state.character.count : state.density);
   root.dataset.speed = state.speed.toFixed(2);
+  root.dataset.characterScale = state.character.scale.toFixed(2);
+  root.dataset.motion = state.character.intensity.toFixed(2);
+  root.dataset.music = state.character.music.toFixed(2);
   root.dataset.trail = state.trail.toFixed(2);
   root.dataset.volume = state.sound.volume.toFixed(2);
 }
@@ -268,7 +312,7 @@ function syncSeedField() {
 }
 
 export function toggleAlgorithm(name) {
-  if (!generative() || !Object.hasOwn(state.algorithms, name)) return;
+  if (!generative() || state.mode === 'character' || !Object.hasOwn(state.algorithms, name)) return;
   state.algorithms[name] = !state.algorithms[name];
   writeSetup();
   syncChrome();
@@ -277,11 +321,53 @@ export function toggleAlgorithm(name) {
 
 export function setDensity(value, committed = false) {
   if (!generative()) return;
+  if (state.mode === 'character') {
+    const count = Math.round(Math.max(CHARACTER_LIMITS.min, Math.min(CHARACTER_LIMITS.max, Number(value) || 4)));
+    state.character.count = count;
+    fitDensity();
+    writeSetup();
+    syncChrome();
+    if (committed) announce(`${count} ${count === 1 ? 'character' : 'characters'}.`);
+    return;
+  }
   state.density = Math.round(Math.max(4, Math.min(24, Number(value) || 8)));
   fitDensity();
   writeSetup();
   syncChrome();
   if (committed) announce(`${state.density} forms.`);
+}
+
+export function setCharacterBehavior(name) {
+  if (state.mode !== 'character' || !CHARACTER_BEHAVIORS.includes(name)) return;
+  if (state.character.behavior === name) return;
+  state.character.behavior = name;
+  writeSetup();
+  syncChrome();
+  announce(`${name.charAt(0).toUpperCase()}${name.slice(1)} movement.`);
+}
+
+export function setCharacterScale(value, committed = false) {
+  if (state.mode === 'legacy') return;
+  state.character.scale = Math.max(0.4, Math.min(1.25, Number(value) || 1));
+  writeSetup();
+  syncChrome();
+  if (committed) announce(`Character scale ${state.character.scale.toFixed(2)} times.`);
+}
+
+export function setMotion(value, committed = false) {
+  if (state.mode === 'legacy') return;
+  state.character.intensity = Math.max(0, Math.min(1, Number(value) || 0));
+  writeSetup();
+  syncChrome();
+  if (committed) announce(`Motion ${Math.round(state.character.intensity * 100)} percent.`);
+}
+
+export function setMusic(value, committed = false) {
+  if (state.mode === 'legacy') return;
+  state.character.music = Math.max(0, Math.min(1, Number(value) || 0));
+  writeSetup();
+  syncChrome();
+  if (committed) announce(`Musical interaction ${Math.round(state.character.music * 100)} percent.`);
 }
 
 export function setSpeed(value, committed = false) {
@@ -397,6 +483,9 @@ export function initGuide() {
   document.querySelectorAll('[data-algorithm]').forEach((button) => {
     button.addEventListener('click', () => toggleAlgorithm(button.dataset.algorithm));
   });
+  document.querySelectorAll('[data-character-behavior]').forEach((button) => {
+    button.addEventListener('click', () => setCharacterBehavior(button.dataset.characterBehavior));
+  });
   document.querySelectorAll('#sound-panel [data-tone]').forEach((button) => {
     button.addEventListener('click', () => chooseSound(button.dataset.tone));
   });
@@ -405,6 +494,9 @@ export function initGuide() {
   bindRange('speed', setSpeed);
   bindRange('trail', setTrail);
   bindRange('volume', setVolume);
+  bindRange('character-scale', setCharacterScale);
+  bindRange('motion', setMotion);
+  bindRange('music', setMusic);
 
   const seedForm = document.getElementById('seed-form');
   seedForm.addEventListener('submit', (event) => {
@@ -432,6 +524,6 @@ export function initGuide() {
   });
 
   syncInterface();
-  const opening = state.mode === 'legacy' ? 'Legacy' : state.mode === 'manual' ? 'Manual' : 'Autonomous';
+  const opening = state.mode === 'legacy' ? 'Legacy' : state.mode === 'manual' ? 'Manual' : state.mode === 'character' ? 'Characterverse' : 'Autonomous';
   announce(`${opening} mode. ${appearance().name} field.`);
 }

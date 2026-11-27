@@ -17,6 +17,9 @@ export function prefersReducedMotion() {
 /** How many forms the field will hold. Clicks and recursion stop at max. */
 export const FORM_LIMITS = { min: 4, max: 24 };
 
+export const CHARACTER_BEHAVIORS = ['drift', 'bounce', 'sway', 'orbit', 'gather'];
+export const CHARACTER_LIMITS = { min: 1, max: 12 };
+
 export const state = {
   mode: 'autonomous',
   paletteId: 'turquoise',
@@ -30,6 +33,7 @@ export const state = {
   pointerEnergy: 0,
   drawing: false,
   dragForce: null,
+  dragCharacterId: null,
   pendingShapes: [],
   gestureRecipe: 0,
   heldKeys: new Set(),
@@ -52,7 +56,21 @@ export const state = {
   fieldSound: {
     count: 0,
     meanScale: 1,
+    motion: 0,
+    sway: 0,
+    overlap: 0,
+    tempo: 1,
+    cast: [],
   },
+  character: {
+    count: 4,
+    behavior: 'drift',
+    scale: 1,
+    intensity: 0.65,
+    music: 0.7,
+  },
+  pointerVelocity: { x: 0, y: 0 },
+  view: { width: 1, height: 1 },
 };
 
 export function generative() {

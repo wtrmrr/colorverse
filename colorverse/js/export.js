@@ -66,7 +66,8 @@ function renderPlate(p, palette) {
 
 export function savePng(p) {
   const palette = resolvePalette(state.mode, state.paletteId);
-  const name = `colorverse-${state.seed}.png`;
+  const prefix = state.mode === 'character' ? 'characterverse' : 'colorverse';
+  const name = `${prefix}-${state.seed}.png`;
   let plate = null;
   try {
     const surface = state.mode === 'legacy' ? p.canvas : renderPlate(p, palette);

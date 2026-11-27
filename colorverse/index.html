@@ -38,6 +38,7 @@
       <div class="choices" role="group" aria-labelledby="mode-label">
         <button type="button" data-mode-choice="autonomous" aria-pressed="true">Autonomous</button>
         <button type="button" data-mode-choice="manual" aria-pressed="false">Manual</button>
+        <button type="button" data-mode-choice="character" aria-pressed="false">Character</button>
         <button type="button" data-mode-choice="legacy" aria-pressed="false">Legacy</button>
       </div>
     </div>
@@ -71,16 +72,42 @@
       </div>
 
       <div class="slider">
-        <label for="density">Density <span id="density-value">8 forms</span></label>
+        <label for="density"><span id="density-name">Density</span> <span id="density-value">8 forms</span></label>
         <input id="density" type="range" min="4" max="24" step="1" value="8" aria-valuetext="8 forms">
       </div>
       <div class="slider">
-        <label for="speed">Speed <span id="speed-value">1.0×</span></label>
+        <label for="speed"><span id="speed-name">Speed</span> <span id="speed-value">1.0×</span></label>
         <input id="speed" type="range" min="0.2" max="2" step="0.05" value="1" aria-valuetext="1.0×">
       </div>
       <div class="slider">
-        <label for="trail">Trail <span id="trail-value">Holds</span></label>
+        <label for="trail"><span id="trail-name">Trail</span> <span id="trail-value">Holds</span></label>
         <input id="trail" type="range" min="0" max="1" step="0.01" value="1" aria-valuetext="Holds">
+      </div>
+
+      <div id="character-controls" hidden>
+        <div class="group">
+          <p class="group-label" id="character-behavior-label">Movement</p>
+          <div class="choices" role="group" aria-labelledby="character-behavior-label">
+            <button type="button" data-character-behavior="drift" aria-pressed="true">Drift</button>
+            <button type="button" data-character-behavior="bounce" aria-pressed="false">Bounce</button>
+            <button type="button" data-character-behavior="sway" aria-pressed="false">Sway</button>
+            <button type="button" data-character-behavior="orbit" aria-pressed="false">Orbit</button>
+            <button type="button" data-character-behavior="gather" aria-pressed="false">Gather</button>
+          </div>
+        </div>
+        <div class="slider">
+          <label for="character-scale">Character scale <span id="character-scale-value">1.0×</span></label>
+          <input id="character-scale" type="range" min="0.4" max="1.25" step="0.05" value="1" aria-valuetext="1.0×">
+        </div>
+        <div class="slider">
+          <label for="motion">Motion intensity <span id="motion-value">65%</span></label>
+          <input id="motion" type="range" min="0" max="1" step="0.01" value="0.65" aria-valuetext="65%">
+        </div>
+        <div class="slider">
+          <label for="music">Musical interaction <span id="music-value">70%</span></label>
+          <input id="music" type="range" min="0" max="1" step="0.01" value="0.7" aria-valuetext="70%">
+        </div>
+        <p id="sprite-note" class="note">Click adds a character. Drag one to move it, or drag empty space to pull the group. Shift-click brings one forward.</p>
       </div>
 
       <div class="group" id="sound-panel">
@@ -108,7 +135,7 @@
       <p id="pointer-note" class="note">Move to steer. Click to add a form. Drag to draw and pull.</p>
     </div>
 
-    <div class="group">
+    <div class="group" id="letters">
       <p class="group-label" id="letter-label">Letters</p>
       <div class="keys" id="key-chips" role="group" aria-labelledby="letter-label"></div>
     </div>

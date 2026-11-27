@@ -2,6 +2,16 @@ import { applyAttract, drawForces } from './algorithms/attract.js';
 import { applyFlow } from './algorithms/flow.js';
 import { colorShift } from './algorithms/oscillate.js';
 import { applyRecurse } from './algorithms/recurse.js';
+import {
+  bringToFront,
+  characterAt,
+  clampCharacterPoint,
+  fitCharacters,
+  makeCharacter,
+  paintCharacters,
+  spawnCharacters,
+  stepCharacters,
+} from './character.js';
 import { createRng } from './seed.js';
 import { paintAgent, setStrokeScale } from './shapes.js';
 import { state } from './state.js';
@@ -20,6 +30,7 @@ function wrap01(value) {
 }
 
 function spawn(seed) {
+  if (state.mode === 'character') return spawnCharacters(seed, state.character.count);
   const rng = createRng(seed);
   const next = [];
   for (let index = 0; index < 8; index += 1) {
@@ -60,6 +71,16 @@ function publishMotion() {
   const root = document.documentElement;
   root.dataset.step = String(step);
   root.dataset.agents = String(agents.length);
+  if (state.mode === 'character') {
+    root.dataset.behavior = state.character.behavior;
+    root.dataset.order = agents.map((agent) => agent.id).join(',');
+    root.dataset.characters = String(agents.length);
+    return;
+  }
+  state.fieldSound.cast = [];
+  root.dataset.behavior = '';
+  root.dataset.order = '';
+  root.dataset.characters = '';
 }
 
 function publishSeed() {
@@ -67,6 +88,22 @@ function publishSeed() {
   root.dataset.seed = String(state.seed);
   root.dataset.spawn = agents.slice(0, 4).map((agent) => agent.nx.toFixed(4)).join(',');
   publishMotion();
+}
+
+export function pickCharacter(nx, ny) {
+  if (state.mode !== 'character') return null;
+  return characterAt(agents, nx, ny, state.view);
+}
+
+export function promoteCharacter(id) {
+  if (state.mode !== 'character') return null;
+  const agent = bringToFront(agents, id);
+  publishMotion();
+  return agent;
+}
+
+export function cueCharacter(event) {
+  cue(event);
 }
 
 export function fieldOpen() {
@@ -140,6 +177,9 @@ export function resetField(p) {
   document.documentElement.dataset.forces = '0';
   document.documentElement.dataset.force = '';
   state.pointerEnergy = 0;
+  state.dragCharacterId = null;
+  state.pointerVelocity.x = 0;
+  state.pointerVelocity.y = 0;
   agents = spawn(state.seed >>> 0);
   fitDensity();
   state.soundEvents.length = 0;
@@ -171,6 +211,11 @@ function extraAgent(index) {
 }
 
 export function fitDensity() {
+  if (state.mode === 'character') {
+    fitCharacters(agents, state.character.count, state.seed >>> 0);
+    publishMotion();
+    return;
+  }
   const cap = state.density;
   while (agents.length > cap) agents.pop();
   while (agents.length < cap) agents.push(extraAgent(agents.length));
@@ -199,7 +244,7 @@ function integrate() {
 }
 
 function livingAgents() {
-  if (state.mode === 'autonomous') return agents;
+  if (state.mode === 'autonomous' || state.mode === 'character') return agents;
   return agents.filter((agent) => agent.introduced);
 }
 
@@ -212,6 +257,22 @@ function paintAgents(surface, palette, list) {
 }
 
 function rememberShape(point, recipe) {
+  if (state.mode === 'character') {
+    const placed = clampCharacterPoint(point.nx, point.ny);
+    const rng = createRng((state.seed ^ Math.imul(agents.length + 11, 0x85ebca6b)) >>> 0);
+    const agent = makeCharacter({ ...placed, slot: agents.length }, rng);
+    agents.push(agent);
+    while (agents.length > state.character.count) agents.shift();
+    cue({
+      type: 'create',
+      nx: agent.nx,
+      ny: agent.ny,
+      scale: agent.instanceScale,
+      slot: agent.slot,
+      voice: agent.voice,
+    });
+    return agent;
+  }
   const agent = {
     nx: point.nx,
     ny: point.ny,
@@ -302,12 +363,51 @@ function stampGesture(palette) {
   }, 0);
 }
 
+function runCharacters(p) {
+  if (state.paused) {
+    paintPending();
+    stepCharacters(p, agents, true);
+    publishMotion();
+    return;
+  }
+
+  step += 1;
+  const events = stepCharacters(p, agents, false);
+  for (let index = 0; index < events.length; index += 1) cue(events[index]);
+  state.pointerEnergy *= 0.9;
+  state.pointerVelocity.x *= 0.82;
+  state.pointerVelocity.y *= 0.82;
+  paintPending();
+  if (state.drawing && !gestureHeard) {
+    gestureHeard = true;
+    cue({
+      type: 'create',
+      nx: state.pointer.nx,
+      ny: state.pointer.ny,
+      scale: 1,
+      slot: 0,
+      voice: 'keys',
+    });
+  }
+  if (!state.drawing) gestureHeard = false;
+  if (state.trail > 0.08 && step % 12 === 0) {
+    paintCharacters(trail, agents, { alpha: 14 + state.trail * 20, echoes: false, trail: true });
+  }
+  publishMotion();
+}
+
 export function stepField(p, palette) {
   if (!fieldOpen()) {
     needsCapture = true;
     return;
   }
+  state.view.width = p.width;
+  state.view.height = p.height;
   ensureTrail(p, palette);
+  if (state.mode === 'character') {
+    runCharacters(p);
+    return;
+  }
   if (state.paused) {
     paintPending();
     if (state.drawing) stampGesture(palette);
@@ -362,7 +462,8 @@ export function paintStill(surface, palette, viewWidth) {
   const scale = surface.width / Math.max(1, viewWidth || surface.width);
   setStrokeScale(scale);
   try {
-    paintAgents(surface, palette, livingAgents());
+    if (state.mode === 'character') paintCharacters(surface, agents, { echoes: true });
+    else paintAgents(surface, palette, livingAgents());
     if (state.forces.length) drawForces(surface, state.forces);
   } finally {
     setStrokeScale(1);
@@ -372,7 +473,8 @@ export function paintStill(surface, palette, viewWidth) {
 export function presentField(p, palette) {
   if (!fieldOpen() || !trail || !live) return;
   wipe(live);
-  paintAgents(live, palette, livingAgents());
+  if (state.mode === 'character') paintCharacters(live, agents, { hits: true, echoes: true });
+  else paintAgents(live, palette, livingAgents());
   if (state.forces.length) drawForces(live, state.forces);
   cover(p, palette);
   p.image(trail, 0, 0, p.width, p.height);
