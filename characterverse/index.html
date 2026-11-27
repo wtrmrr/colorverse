@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Characterverse</title>
+  <meta name="description" content="Characterverse is a living-sprite experiment. The illustrated character performs on a color field and follows the musical clock.">
+  <link rel="stylesheet" href="css/characterverse.css">
+  <script>
+    try {
+      if (sessionStorage.getItem('characterverse-guide') === 'open') {
+        document.documentElement.dataset.guide = 'open';
+      }
+    } catch (error) {}
+  </script>
+  <script src="../colorverse/vendor/p5.min.js"></script>
+  <script src="../colorverse/vendor/p5.sound.min.js"></script>
+</head>
+<body>
+  <main id="canvas-host"></main>
+
+  <header class="chrome">
+    <div class="bar">
+      <h1>Characterverse</h1>
+      <button type="button" id="guide-toggle" aria-expanded="false" aria-controls="panel">Controls</button>
+      <a class="portfolio" href="../colorverse/">Colorverse</a>
+      <a class="portfolio" data-return href="../index.html">Portfolio</a>
+    </div>
+  </header>
+
+  <section id="panel" aria-label="Artwork controls" hidden>
+    <div class="panel-head">
+      <p id="guide-lead">The figures keep moving. These controls stay out of their way.</p>
+      <button type="button" class="guide-close" id="guide-close">Hide</button>
+    </div>
+
+    <div class="choices actions" role="group" aria-label="Field actions">
+      <button type="button" id="regenerate-field" aria-keyshortcuts="R">Regenerate</button>
+      <button type="button" id="pause-field" aria-pressed="false" aria-keyshortcuts=" ">Pause</button>
+      <button type="button" id="clear-field" aria-keyshortcuts="C">Clear</button>
+      <button type="button" id="save-field" aria-keyshortcuts="S">Export</button>
+    </div>
+
+    <div class="group">
+      <p class="group-label" id="character-behavior-label">Movement</p>
+      <div class="choices" role="group" aria-labelledby="character-behavior-label">
+        <button type="button" data-character-behavior="drift" aria-pressed="true">Drift</button>
+        <button type="button" data-character-behavior="bounce" aria-pressed="false">Bounce</button>
+        <button type="button" data-character-behavior="sway" aria-pressed="false">Sway</button>
+        <button type="button" data-character-behavior="orbit" aria-pressed="false">Orbit</button>
+        <button type="button" data-character-behavior="gather" aria-pressed="false">Gather</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <p class="group-label" id="palette-label">Palette</p>
+      <div class="choices palettes" id="palettes" role="group" aria-labelledby="palette-label">
+        <button type="button" data-palette="turquoise" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>Turquoise</button>
+        <button type="button" data-palette="mineral" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Mineral</button>
+        <button type="button" data-palette="dusk" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Dusk</button>
+        <button type="button" data-palette="ember" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Ember</button>
+      </div>
+    </div>
+
+    <div class="slider">
+      <label for="density">Characters <span id="density-value">4 characters</span></label>
+      <input id="density" type="range" min="1" max="12" step="1" value="4" aria-valuetext="4 characters">
+    </div>
+    <div class="slider">
+      <label for="speed">Movement <span id="speed-value">1.0×</span></label>
+      <input id="speed" type="range" min="0.2" max="2" step="0.05" value="1" aria-valuetext="1.0×">
+    </div>
+    <div class="slider">
+      <label for="character-scale">Character scale <span id="character-scale-value">1.0×</span></label>
+      <input id="character-scale" type="range" min="0.4" max="1.25" step="0.05" value="1" aria-valuetext="1.0×">
+    </div>
+    <div class="slider">
+      <label for="motion">Motion intensity <span id="motion-value">65%</span></label>
+      <input id="motion" type="range" min="0" max="1" step="0.01" value="0.65" aria-valuetext="65%">
+    </div>
+    <div class="slider">
+      <label for="trail">Trails <span id="trail-value">Holds</span></label>
+      <input id="trail" type="range" min="0" max="1" step="0.01" value="1" aria-valuetext="Holds">
+    </div>
+    <div class="slider">
+      <label for="music">Musical interaction <span id="music-value">70%</span></label>
+      <input id="music" type="range" min="0" max="1" step="0.01" value="0.7" aria-valuetext="70%">
+    </div>
+
+    <div class="group" id="sound-panel">
+      <p class="group-label" id="sound-label">Sound</p>
+      <div class="choices" role="group" aria-labelledby="sound-label">
+        <button type="button" data-tone="ambient" aria-pressed="false">Ambient</button>
+        <button type="button" data-tone="rhythmic" aria-pressed="false">Rhythmic</button>
+        <button type="button" data-tone="experimental" aria-pressed="false">Experimental</button>
+      </div>
+      <div class="slider">
+        <label for="volume">Volume <span id="volume-value">100%</span></label>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-valuetext="100%">
+      </div>
+      <p id="sound-note" class="note">Sound stays off until a mode is chosen. M toggles it.</p>
+    </div>
+
+    <form id="seed-form" class="seed-form">
+      <label for="seed-input">Seed</label>
+      <input id="seed-input" name="seed" autocomplete="off" spellcheck="false" aria-describedby="seed-help">
+      <button type="submit">Apply</button>
+      <button type="button" id="seed-copy">Copy</button>
+      <button type="button" id="seed-new">New</button>
+    </form>
+    <p id="seed-help" class="note">Paste a seed or a link. Copy keeps this composition.</p>
+    <p id="sprite-note" class="note">Click adds a character. Drag one to move it, or drag empty space to pull the group. Shift-click brings one forward.</p>
+    <p id="guide-hints" class="note">Space pause · R regenerate · C clear · S export · M sound · Shift-click foreground</p>
+  </section>
+
+  <p id="status" class="sr-only" aria-live="polite"></p>
+  <p id="boot-error" class="boot-error" hidden></p>
+  <noscript><p class="noscript">Characterverse needs JavaScript to draw the field.</p></noscript>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,4 +1,3 @@
-import { cueCharacter, pickCharacter, promoteCharacter } from './field.js';
 import { palettes } from './palettes.js';
 import { controls, motifForKey } from './controls.js';
 import {
@@ -29,23 +28,13 @@ function updatePointer(event) {
   const nx = clamp01(event.clientX / Math.max(window.innerWidth, 1));
   const ny = clamp01(event.clientY / Math.max(window.innerHeight, 1));
   const traveled = Math.hypot(nx - state.pointer.nx, ny - state.pointer.ny);
-  state.pointerVelocity.x = nx - state.pointer.nx;
-  state.pointerVelocity.y = ny - state.pointer.ny;
   state.pointerEnergy = Math.min(1, traveled * 28);
   state.pointer.nx = nx;
   state.pointer.ny = ny;
   if (!armed || !downAt || !generative()) return;
-  if (downAt.shift) return;
   const pulled = Math.hypot(nx - downAt.nx, ny - downAt.ny);
   if (pulled < DRAG) return;
-  if (state.mode === 'character' && downAt.characterId) {
-    state.dragCharacterId = downAt.characterId;
-    state.drawing = false;
-    state.dragForce = null;
-    return;
-  }
   state.drawing = true;
-  state.dragCharacterId = null;
   state.dragForce = { nx, ny, mode: 'attract' };
 }
 
@@ -58,36 +47,15 @@ function onPointerDown(event) {
   armed = true;
   state.drawing = false;
   state.dragForce = null;
-  state.dragCharacterId = null;
   state.gestureRecipe = (state.gestureRecipe + 1) % 10;
-  downAt = { nx: state.pointer.nx, ny: state.pointer.ny, shift: false, characterId: 0 };
-  if (state.mode !== 'character') return;
-  const hit = pickCharacter(state.pointer.nx, state.pointer.ny);
-  downAt.characterId = hit ? hit.id : 0;
-  downAt.shift = Boolean(event.shiftKey);
-  if (!event.shiftKey || !hit) return;
-  const promoted = promoteCharacter(hit.id);
-  if (promoted) {
-    cueCharacter({
-      type: 'focus',
-      nx: promoted.nx,
-      ny: promoted.ny,
-      scale: promoted.instanceScale || 1,
-      slot: promoted.slot,
-      voice: promoted.voice,
-    });
-  }
-  event.preventDefault();
+  downAt = { nx: state.pointer.nx, ny: state.pointer.ny };
 }
 
 function onPointerUp() {
-  const shift = Boolean(downAt && downAt.shift);
-  const draggedCharacter = state.dragCharacterId;
-  const clicked = armed && !state.drawing && !draggedCharacter && downAt && !shift;
+  const clicked = armed && !state.drawing && downAt;
   state.pointerDown = false;
   state.drawing = false;
   state.dragForce = null;
-  state.dragCharacterId = null;
   armed = false;
   downAt = null;
   if (clicked && generative()) state.pendingShapes.push({ ...state.pointer });
@@ -151,13 +119,12 @@ function onKeyDown(event) {
     return;
   }
 
-  if (generative() && state.mode !== 'character' && controls.behaviors[key]) {
+  if (generative() && controls.behaviors[key]) {
     toggleAlgorithm(controls.behaviors[key]);
     event.preventDefault();
     return;
   }
 
-  if (state.mode === 'character') return;
   const motif = motifForKey(key, state.mode);
   if (!motif) return;
   event.preventDefault();
@@ -176,7 +143,6 @@ function releaseHeldKeys() {
   state.pointerDown = false;
   state.drawing = false;
   state.dragForce = null;
-  state.dragCharacterId = null;
   armed = false;
   if (state.heldKeys.size === 0) return;
   state.heldKeys.clear();

@@ -1,11 +1,6 @@
 // Composition address. Parameters:
 // seed      integer 1–9 digits
-// conduct   autonomous | manual | legacy | character
-// behavior  drift | bounce | sway | orbit | gather
-// characters 1–12
-// cscale    0.40–1.25
-// motion    0–1 character motion intensity
-// music     0–1 musical interaction, used only after sound is on
+// conduct   autonomous | manual | legacy
 // palette   turquoise | mineral | dusk | ember
 // flow, recurse, attract, oscillate   1 or 0
 // density   4–24 forms
@@ -17,14 +12,7 @@
 // return    relative portfolio path; absolute and script URLs are ignored
 
 import { palettes } from './palettes.js';
-import {
-  CHARACTER_BEHAVIORS,
-  CHARACTER_LIMITS,
-  FORM_LIMITS,
-  emit,
-  prefersReducedMotion,
-  state,
-} from './state.js';
+import { FORM_LIMITS, emit, prefersReducedMotion, state } from './state.js';
 
 const ALGORITHM_PARAMS = [
   ['flow', 'flow'],
@@ -71,11 +59,6 @@ export function writeSetup() {
   url.searchParams.set('palette', state.paletteId);
   if (state.sound.setting === 'ambient') url.searchParams.delete('tone');
   else url.searchParams.set('tone', state.sound.setting);
-  url.searchParams.set('behavior', state.character.behavior);
-  url.searchParams.set('characters', String(state.character.count));
-  url.searchParams.set('cscale', state.character.scale.toFixed(2));
-  url.searchParams.set('motion', state.character.intensity.toFixed(2));
-  url.searchParams.set('music', state.character.music.toFixed(2));
   try {
     history.replaceState(null, '', url);
   } catch (error) {
@@ -87,7 +70,7 @@ const TONES = ['ambient', 'rhythmic', 'experimental'];
 
 function applySaved(params) {
   const conduct = params.get('conduct');
-  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy' || conduct === 'character') {
+  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy') {
     state.mode = conduct;
   }
   const palette = params.get('palette');
@@ -104,20 +87,6 @@ function applySaved(params) {
   state.sound.volume = readUnit(params, 'volume', state.sound.volume, 0, 1);
   const tone = params.get('tone');
   if (TONES.includes(tone)) state.sound.setting = tone;
-  const behavior = params.get('behavior');
-  if (CHARACTER_BEHAVIORS.includes(behavior)) state.character.behavior = behavior;
-  if (params.has('characters')) {
-    state.character.count = Math.round(readUnit(
-      params,
-      'characters',
-      state.character.count,
-      CHARACTER_LIMITS.min,
-      CHARACTER_LIMITS.max,
-    ));
-  }
-  state.character.scale = readUnit(params, 'cscale', state.character.scale, 0.4, 1.25);
-  state.character.intensity = readUnit(params, 'motion', state.character.intensity, 0, 1);
-  state.character.music = readUnit(params, 'music', state.character.music, 0, 1);
   state.sound.enabled = false;
   return specified;
 }
@@ -136,12 +105,11 @@ export function initSeed() {
   const parsed = raw && /^\d{1,9}$/.test(raw) ? Number(raw) : null;
   state.seed = parsed === null ? randomSeed() : parsed;
   const conduct = params.get('conduct');
-  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy' || conduct === 'character') {
+  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy') {
     state.mode = conduct;
   }
   const specified = applySaved(params);
   if (!params.has('speed') && prefersReducedMotion()) state.speed = 0.35;
-  if (!params.has('motion') && prefersReducedMotion()) state.character.intensity = 0.28;
   if (!specified && state.mode === 'autonomous') state.algorithms.flow = true;
   document.documentElement.dataset.motion = prefersReducedMotion() ? 'reduce' : 'full';
   writeSetup();

@@ -39,26 +39,9 @@ The artwork fills the window. **Controls** opens the panel. Escape closes it. Th
 | Open or close the panel | ? | Controls |
 | Close the panel | Escape | Close |
 
-Letter keys stamp a shape: L, A, K, D, E, F, G, H, J. In Legacy mode the original letters apply, including S for offset circles. Character mode does not stamp letters.
+Letter keys stamp a shape: L, A, K, D, E, F, G, H, J. In Legacy mode the original letters apply, including S for offset circles.
 
 Move to steer. Click to add a form. Drag to draw and pull. Sound stays off until you turn it on.
-
-## Characterverse
-
-Character is a fourth mode on the same field. It keeps the geometric modes and draws `assets/Nexivixen.png` instead of the letter shapes. The picture stays whole: original colors, transparent ground, and the pixel edge. Feet are the anchor. Newly made figures paint in front. Shift-click brings one forward. Drag a figure to move it, or drag empty space to pull the group.
-
-The movement buttons are Drift, Bounce, Sway, Orbit, and Gather. Characters, movement, and trails reuse the density, speed, and trail controls. Scale, motion intensity, and musical interaction are their own sliders. Sound is still Ambient, Rhythmic, or Experimental, with soft keys, mallet, bass, and percussion following the musical clock. The drone bed stays on the geometric modes.
-
-A later cut of the picture into aligned layers is described in `assets/CHARACTER_RIG.md`. Limb animation is not in this version.
-
-| Parameter | Meaning |
-| --- | --- |
-| `conduct=character` | Characterverse |
-| `behavior` | `drift`, `bounce`, `sway`, `orbit`, or `gather` |
-| `characters` | 1–12 |
-| `cscale` | Character scale, 0.40–1.25 |
-| `motion` | Motion intensity, 0–1 |
-| `music` | Musical interaction, 0–1, used only after sound is on |
 
 Palette keys are 1 Turquoise, 2 Mineral, 3 Dusk, 4 Ember. Legacy always uses the original turquoise.
 
@@ -71,7 +54,7 @@ A number rebuilds the field and keeps the current settings. A link restores the 
 | Parameter | Meaning |
 | --- | --- |
 | `seed` | Integer, up to 9 digits |
-| `conduct` | `autonomous`, `manual`, `character`, or `legacy` |
+| `conduct` | `autonomous`, `manual`, or `legacy` |
 | `palette` | `turquoise`, `mineral`, `dusk`, or `ember` |
 | `flow`, `recurse`, `attract`, `oscillate` | `1` on, `0` off |
 | `density` | Live forms, 4–24 |
@@ -110,10 +93,7 @@ legacy/             original sketch, left as it was
 js/main.js          boot, library check, embed frame
 js/sketch.js        canvas, pixel density, resize, draw loop
 js/field.js         forms, trail, and the still frame used for export
-js/character.js     character agents, sprite layers, and whole-body motion
 js/shapes.js        letter-key geometry
-assets/Nexivixen.png  illustrated character used by Characterverse
-assets/CHARACTER_RIG.md  how a later rig would split that picture
 js/animation.js     ground, trail fade, resize
 js/algorithms/      flow, recurse, attract, oscillate
 js/interaction.js   pointer and keyboard

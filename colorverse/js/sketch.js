@@ -1,5 +1,4 @@
 import { hearField } from './audio.js';
-import { markSpriteMissing, registerSprite, SPRITE_URL } from './character.js';
 import { resolvePalette } from './palettes.js';
 import { applyVeil, paintGround, resizeField } from './animation.js';
 import { savePng } from './export.js';
@@ -30,14 +29,10 @@ export function startSketch(host) {
       p.rectMode(p.CORNER);
       p.ellipseMode(p.CENTER);
       p.cursor(p.CROSS || 'crosshair');
-      p.loadImage(SPRITE_URL, (image) => {
-        if (!image || !image.width) markSpriteMissing();
-        else registerSprite(image);
-      }, () => markSpriteMissing());
       paintGround(p, resolvePalette(state.mode, state.paletteId));
       resetField(p);
       p.describe(
-        'A full-screen generative field. Autonomous, Manual, and Legacy modes draw with rounded forms. Characterverse places the illustrated character on that same field. Move to steer. Click to add. Drag to pull, or drag a character to move them. Shift-click brings a character forward. Space pauses, R regenerates, C clears, S exports a PNG, and M turns sound on or off.',
+        'A full-screen color field. Move to steer the forms. Click to add one, or drag to draw and pull. Letter keys stamp the same geometry. The controls panel holds mode, palette, density, speed, trail, sound, and the seed. Space pauses, R regenerates, C clears, S exports a PNG, and M turns sound on or off.',
       );
 
       setActionHandler((type) => {
@@ -60,9 +55,7 @@ export function startSketch(host) {
         if (generative() && !state.paused) applyVeil(surface, palette, state.trail);
 
         const keys = currentKeys();
-        const painting = state.mode === 'character'
-          ? false
-          : state.mode === 'legacy' ? state.pointerDown : keys.length > 0;
+        const painting = state.mode === 'legacy' ? state.pointerDown : keys.length > 0;
         if (painting) drawField(makeContext(surface, state.mode, palette, state.pointer), keys);
         if (fieldOpen()) presentField(p, palette);
         hearField(keys);
