@@ -1,5 +1,6 @@
 // Web Audio graph on the context p5.sound already owns.
-// Notes are scheduled on the audio clock. The animation frame only looks ahead.
+// Pitched notes and rhythmic pulses are scheduled on the audio clock.
+// The animation frame only looks ahead. Nothing is left holding a tone.
 
 import { state } from './state.js';
 
@@ -19,13 +20,13 @@ let sketch = null;
 let context = null;
 let master = null;
 let voices = [];
-let drone = null;
 let noiseBuffer = null;
 let nextGrid = 0;
 let gridIndex = 0;
 let notes = 0;
 let pulses = 0;
 let previousKeys = '';
+let scoredBeat = -1;
 
 export function bindSketch(instance) {
   sketch = instance;
@@ -96,33 +97,6 @@ function ensureGraph() {
   compressor.connect(master);
   master.connect(context.destination);
 
-  const filter = context.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 480;
-  filter.Q.value = 0.6;
-  const body = context.createGain();
-  body.gain.value = 0;
-  filter.connect(body);
-  body.connect(compressor);
-
-  const low = context.createOscillator();
-  const high = context.createOscillator();
-  low.type = 'sine';
-  high.type = 'triangle';
-  low.frequency.value = 110;
-  high.frequency.value = 110;
-  const lowGain = context.createGain();
-  const highGain = context.createGain();
-  lowGain.gain.value = 0.7;
-  highGain.gain.value = 0.15;
-  low.connect(lowGain);
-  high.connect(highGain);
-  lowGain.connect(filter);
-  highGain.connect(filter);
-  low.start();
-  high.start();
-  drone = { low, high, lowGain, highGain, filter, body };
-
   voices = Array.from({ length: VOICE_LIMIT }, () => {
     const osc = context.createOscillator();
     const partial = context.createOscillator();
@@ -154,7 +128,6 @@ function hush(now) {
   if (!master || !context) return;
   const time = now || context.currentTime;
   master.gain.setTargetAtTime(0, time, 0.12);
-  if (drone) drone.body.gain.setTargetAtTime(0, time, 0.15);
 }
 
 function masterLevel() {
@@ -178,7 +151,7 @@ function claimVoice(time) {
 function strike(time, frequency, duration, partialMix, partialRatio) {
   if (!context) return;
   const voice = claimVoice(time);
-  const peak = state.sound.setting === 'ambient' ? 0.09 : 0.07;
+  const peak = state.sound.setting === 'ambient' ? 0.14 : 0.11;
   voice.busyUntil = time + duration + 0.05;
   voice.osc.frequency.setValueAtTime(frequency, time);
   voice.partial.frequency.setValueAtTime(frequency * partialRatio, time);
@@ -274,23 +247,38 @@ function scheduleRhythm(now) {
   }
 }
 
-function updateDrone(now) {
-  if (!drone) return;
-  const pointer = state.pointer;
-  const scale = state.fieldSound.meanScale || 1;
-  const frequency = pitch(pointer.nx, scale);
-  const span = state.sound.setting === 'experimental' ? 3400 : 1800;
-  const cutoff = 220 + (1 - pointer.ny) * span;
-  const breath = state.algorithms.oscillate ? 1 + Math.sin(now * 0.35) * 0.08 : 1;
-  const wander = state.sound.setting === 'experimental' ? 1 + Math.sin(now * 1.6) * 0.1 : 1;
-  drone.low.frequency.setTargetAtTime(frequency, now, 0.18);
-  drone.high.frequency.setTargetAtTime(frequency * 1.005, now, 0.18);
-  drone.filter.frequency.setTargetAtTime(clamp(cutoff * breath * wander, 160, 4200), now, 0.14);
-  const bright = state.sound.setting === 'experimental' ? 0.45 : pointer.ny < 0.45 ? 0.28 : 0.1;
-  drone.lowGain.gain.setTargetAtTime(0.75, now, 0.2);
-  drone.highGain.gain.setTargetAtTime(bright, now, 0.2);
-  const level = state.sound.setting === 'rhythmic' ? 0.55 : 0.8;
-  drone.body.gain.setTargetAtTime(level, now, 0.25);
+function fieldVoice(beat) {
+  const list = state.fieldSound.voices;
+  if (list && list.length) return list[beat % list.length];
+  return {
+    nx: state.pointer.nx,
+    ny: state.pointer.ny,
+    scale: state.fieldSound.meanScale || 1,
+  };
+}
+
+function scheduleScore(now) {
+  const step = state.sound.setting === 'experimental' ? 0.42
+    : state.sound.setting === 'rhythmic' ? 0.5
+    : 0.76;
+  const beat = Math.floor(now / step);
+  if (scoredBeat >= 0 && beat <= scoredBeat) return;
+  scoredBeat = beat;
+  const agent = fieldVoice(beat);
+  const ny = agent.ny == null ? state.pointer.ny : agent.ny;
+  const partial = 0.08 + (1 - clamp(ny, 0, 1)) * 0.34;
+  const register = state.pointer.ny < 0.28 ? 12 : 0;
+  const frequency = pitch(agent.nx, agent.scale || 1, register);
+  if (state.sound.setting === 'ambient') {
+    if (beat % 2 !== 0) return;
+    strike(now + 0.02, frequency, 1.1, partial, 2.51);
+    return;
+  }
+  if (state.sound.setting === 'rhythmic') {
+    if (beat % 4 !== 3) strike(now + 0.02, frequency, 0.48, partial, 2.51);
+    return;
+  }
+  strike(now + 0.02, frequency, 0.34, Math.max(partial, 0.28), 2.97);
 }
 
 function drain(now) {
@@ -318,7 +306,7 @@ export function renderSound(keys = []) {
     if (!context) return;
     const now = context.currentTime;
     openMaster(now);
-    updateDrone(now);
+    scheduleScore(now);
     if (keysChanged(keys)) {
       state.soundEvents.push({
         type: 'create',
@@ -352,6 +340,7 @@ export function setSoundEnabled(enabled, setting) {
   if (!state.sound.enabled) hush();
   else if (context) openMaster(context.currentTime);
   nextGrid = 0;
+  scoredBeat = -1;
   publish();
   return state.sound.enabled;
 }

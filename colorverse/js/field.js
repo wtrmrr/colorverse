@@ -57,6 +57,11 @@ function publishMotion() {
     : 1;
   state.fieldSound.count = living.length;
   state.fieldSound.meanScale = meanScale;
+  state.fieldSound.voices = living.slice(0, 8).map((agent) => ({
+    nx: agent.nx,
+    ny: agent.ny,
+    scale: agent.scale || 1,
+  }));
   const root = document.documentElement;
   root.dataset.step = String(step);
   root.dataset.agents = String(agents.length);
