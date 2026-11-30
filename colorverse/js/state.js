@@ -47,12 +47,25 @@ export const state = {
     enabled: false,
     setting: 'ambient',
     volume: 1,
+    tempo: 92,
+    complexity: 0.45,
+    harmony: 'pentatonic',
+    gestureTempo: false,
+    delayMix: 0.22,
+    delayDivision: 'dotted',
+    intensity: 0.7,
   },
   soundEvents: [],
   fieldSound: {
     count: 0,
     meanScale: 1,
+    voices: [],
+    energy: 0,
+    liveTempo: 92,
+    playedId: null,
   },
+  ecosystemMix: 0.45,
+  promoteRequest: null,
 };
 
 export function generative() {

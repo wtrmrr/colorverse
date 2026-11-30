@@ -1,4 +1,4 @@
-import { chooseSoundSetting, setMasterVolume, soundOn, soundSetting, toggleSound } from './audio.js';
+import { auditionVoices, chooseSoundSetting, saveSample, setMasterVolume, soundOn, soundSetting, toggleSound } from './audio.js';
 import { bindingFor, controls } from './controls.js';
 import { fitDensity } from './field.js';
 import { cssColor, getPalette, palettes, resolvePalette } from './palettes.js';
@@ -45,6 +45,10 @@ const COPY = {
   manual: {
     lead: 'You direct the field. It rests when you do.',
     hints: `Space pause · R regenerate · C clear · S export · M sound · ${behaviorHints()}`,
+  },
+  ecosystem: {
+    lead: 'Each form keeps a behavior. New forms step in front. Shift-click brings one forward.',
+    hints: `Space pause · R regenerate · C clear · S export · M sound · Shift-click foreground`,
   },
   legacy: {
     lead: 'The original piece. Arm a letter, then hold on the field. The turquoise ground does not fade.',
@@ -189,7 +193,7 @@ export function toggleGuide() {
 }
 
 export function setMode(mode) {
-  if (mode !== 'manual' && mode !== 'autonomous' && mode !== 'legacy') return;
+  if (mode !== 'manual' && mode !== 'autonomous' && mode !== 'legacy' && mode !== 'ecosystem') return;
   if (state.mode === mode) return;
   state.mode = mode;
   state.paused = false;
@@ -203,7 +207,7 @@ export function setMode(mode) {
   writeSetup();
   emit('mode');
   const palette = appearance();
-  const label = mode === 'legacy' ? 'Legacy' : mode === 'manual' ? 'Manual' : 'Autonomous';
+  const label = mode === 'legacy' ? 'Legacy' : mode === 'manual' ? 'Manual' : mode === 'ecosystem' ? 'Ecosystem' : 'Autonomous';
   announce(mode === 'legacy'
     ? 'Legacy mode. Field cleared to turquoise.'
     : `${label} mode. ${palette.name} field.`);
@@ -254,6 +258,24 @@ function syncSliders() {
   sliderText('trail', state.trail > 0.92 ? 'Holds' : state.trail < 0.08 ? 'Fades' : `${Math.round(state.trail * 100)}%`);
   syncRange('volume', state.sound.volume);
   sliderText('volume', `${Math.round(state.sound.volume * 100)}%`);
+  syncRange('tempo', state.sound.tempo);
+  sliderText('tempo', `${Math.round(state.sound.tempo)} BPM`);
+  syncRange('complexity', state.sound.complexity);
+  sliderText('complexity', state.sound.complexity < 0.34 ? 'Quiet' : state.sound.complexity > 0.66 ? 'Busy' : 'Phrase');
+  syncRange('delay-mix', state.sound.delayMix);
+  sliderText('delay-mix', `${Math.round(state.sound.delayMix * 100)}%`);
+  syncRange('intensity', state.sound.intensity);
+  sliderText('intensity', `${Math.round(state.sound.intensity * 100)}%`);
+  syncRange('ecosystem-mix', state.ecosystemMix);
+  sliderText('ecosystem-mix', state.ecosystemMix < 0.34 ? 'Explore' : state.ecosystemMix > 0.66 ? 'Divide' : 'Gather');
+  const gesture = document.getElementById('gesture-tempo');
+  if (gesture) gesture.setAttribute('aria-pressed', state.sound.gestureTempo ? 'true' : 'false');
+  document.querySelectorAll('[data-harmony]').forEach((button) => {
+    button.setAttribute('aria-pressed', button.dataset.harmony === state.sound.harmony ? 'true' : 'false');
+  });
+  document.querySelectorAll('[data-delay-division]').forEach((button) => {
+    button.setAttribute('aria-pressed', button.dataset.delayDivision === state.sound.delayDivision ? 'true' : 'false');
+  });
   const root = document.documentElement;
   root.dataset.density = String(state.density);
   root.dataset.speed = state.speed.toFixed(2);
@@ -305,6 +327,63 @@ export function setTrail(value, committed = false) {
 
 export function cycleTrail() {
   setTrail(state.trail > 0.9 ? 0.45 : 1, true);
+}
+
+export function setTempo(value, committed = false) {
+  state.sound.tempo = Math.round(Math.max(60, Math.min(140, Number(value) || 92)));
+  writeSetup();
+  syncChrome();
+  if (committed) announce(`Tempo ${state.sound.tempo}.`);
+}
+
+export function setComplexity(value, committed = false) {
+  state.sound.complexity = Math.max(0, Math.min(1, Number(value) || 0));
+  writeSetup();
+  syncChrome();
+  if (committed) announce('Phrase updated.');
+}
+
+export function setDelayMix(value, committed = false) {
+  state.sound.delayMix = Math.max(0, Math.min(0.42, Number(value) || 0));
+  writeSetup();
+  syncChrome();
+  if (committed) announce(`Delay ${Math.round(state.sound.delayMix * 100)} percent.`);
+}
+
+export function setIntensity(value, committed = false) {
+  state.sound.intensity = Math.max(0.2, Math.min(1, Number(value) || 0.7));
+  writeSetup();
+  syncChrome();
+  if (committed) announce(`Interaction ${Math.round(state.sound.intensity * 100)} percent.`);
+}
+
+export function setEcosystemMix(value, committed = false) {
+  state.ecosystemMix = Math.max(0, Math.min(1, Number(value) || 0));
+  writeSetup();
+  syncChrome();
+  if (committed) announce('Behavior mix updated.');
+}
+
+export function setHarmony(name) {
+  if (!['pentatonic', 'dorian', 'lydian'].includes(name)) return;
+  state.sound.harmony = name;
+  writeSetup();
+  syncChrome();
+  announce(`${name} harmony.`);
+}
+
+export function setDelayDivision(name) {
+  if (!['eighth', 'dotted', 'quarter'].includes(name)) return;
+  state.sound.delayDivision = name;
+  writeSetup();
+  syncChrome();
+}
+
+export function setGestureTempo(enabled) {
+  state.sound.gestureTempo = Boolean(enabled);
+  writeSetup();
+  syncChrome();
+  announce(state.sound.gestureTempo ? 'Gesture tempo on.' : 'Gesture tempo off.');
 }
 
 export function setVolume(value, committed = false) {
@@ -405,6 +484,28 @@ export function initGuide() {
   bindRange('speed', setSpeed);
   bindRange('trail', setTrail);
   bindRange('volume', setVolume);
+  bindRange('tempo', setTempo);
+  bindRange('complexity', setComplexity);
+  bindRange('delay-mix', setDelayMix);
+  bindRange('intensity', setIntensity);
+  bindRange('ecosystem-mix', setEcosystemMix);
+  document.querySelectorAll('[data-harmony]').forEach((button) => {
+    button.addEventListener('click', () => setHarmony(button.dataset.harmony));
+  });
+  document.querySelectorAll('[data-delay-division]').forEach((button) => {
+    button.addEventListener('click', () => setDelayDivision(button.dataset.delayDivision));
+  });
+  const gesture = document.getElementById('gesture-tempo');
+  if (gesture) gesture.addEventListener('click', () => setGestureTempo(!state.sound.gestureTempo));
+  const hear = document.getElementById('hear-voices');
+  if (hear) hear.addEventListener('click', () => {
+    auditionVoices();
+    announce('Hearing each voice.');
+  });
+  const sample = document.getElementById('save-sample');
+  if (sample) sample.addEventListener('click', () => {
+    saveSample().then(() => announce('Saved a four-bar rhythmic sample.')).catch(() => announce('Could not save the sample.'));
+  });
 
   const seedForm = document.getElementById('seed-form');
   seedForm.addEventListener('submit', (event) => {
@@ -432,6 +533,6 @@ export function initGuide() {
   });
 
   syncInterface();
-  const opening = state.mode === 'legacy' ? 'Legacy' : state.mode === 'manual' ? 'Manual' : 'Autonomous';
+  const opening = state.mode === 'legacy' ? 'Legacy' : state.mode === 'manual' ? 'Manual' : state.mode === 'ecosystem' ? 'Ecosystem' : 'Autonomous';
   announce(`${opening} mode. ${appearance().name} field.`);
 }

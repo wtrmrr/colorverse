@@ -13,6 +13,7 @@ import {
   toggleSoundControl,
   cycleTrail,
 } from './guide.js';
+import { promoteAt } from './field.js';
 import { generative, state } from './state.js';
 
 const DRAG = 0.012;
@@ -39,6 +40,7 @@ function updatePointer(event) {
 }
 
 function onPointerDown(event) {
+  lastShift = Boolean(event.shiftKey);
   updatePointer(event);
   if (event.button && event.button !== 0) return;
   if (event.target instanceof Element && event.target.closest('.chrome, #panel, #guide')) return;
@@ -53,13 +55,21 @@ function onPointerDown(event) {
 
 function onPointerUp() {
   const clicked = armed && !state.drawing && downAt;
+  const point = downAt ? { ...downAt } : null;
   state.pointerDown = false;
   state.drawing = false;
   state.dragForce = null;
   armed = false;
   downAt = null;
-  if (clicked && generative()) state.pendingShapes.push({ ...state.pointer });
+  if (!clicked || !generative() || !point) return;
+  if (lastShift) {
+    promoteAt(point.nx, point.ny);
+    return;
+  }
+  state.pendingShapes.push(point);
 }
+
+let lastShift = false;
 
 function onKeyDown(event) {
   if (event.target instanceof Element && event.target.closest('input, textarea')) return;

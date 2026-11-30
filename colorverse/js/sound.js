@@ -1,32 +1,24 @@
-// Web Audio graph on the context p5.sound already owns.
-// Pitched notes and rhythmic pulses are scheduled on the audio clock.
-// The animation frame only looks ahead. Nothing is left holding a tone.
+// Musical clock for Colorverse.
+// Composition chooses the notes. Instruments play them and then stop.
+// The animation frame only looks ahead.
 
 import { state } from './state.js';
+import { frequencyFor, harmonyName, midiFor, registerForScale, scaleFor } from './music/harmony.js';
+import { createKit } from './music/instruments.js';
+import { delayAmount, delayTime, expression, tempoNow } from './music-interaction.js';
 
 const SETTINGS = ['ambient', 'rhythmic', 'experimental'];
-
-const DEGREES = {
-  ambient: [0, 2, 4, 7, 9],
-  rhythmic: [0, 3, 5, 7, 10],
-  experimental: [0, 1, 4, 6, 7, 11],
-};
-
-const VOICE_LIMIT = 5;
-const NOTE_BATCH = 2;
-const MASTER = 0.18;
+const MASTER = 0.82;
 
 let sketch = null;
 let context = null;
-let master = null;
-let voices = [];
-let noiseBuffer = null;
-let nextGrid = 0;
-let gridIndex = 0;
+let kit = null;
+let nextTime = 0;
+let stepIndex = 0;
 let notes = 0;
 let pulses = 0;
-let previousKeys = '';
-let scoredBeat = -1;
+let motifShift = 0;
+const MOTIF = [0, 2, 4, 2, 7, 4, 2, 0];
 
 export function bindSketch(instance) {
   sketch = instance;
@@ -48,253 +40,157 @@ function publish() {
   root.dataset.soundNotes = String(notes);
   root.dataset.soundPulses = String(pulses);
   root.dataset.volume = state.sound.volume.toFixed(2);
+  root.dataset.tempo = String(Math.round(state.fieldSound.liveTempo || state.sound.tempo || 92));
+  root.dataset.harmony = harmonyName(state.sound.harmony);
 }
 
 export function setMasterVolume(volume) {
-  const next = Math.max(0, Math.min(1, Number(volume) || 0));
-  state.sound.volume = next;
-  if (master && context && state.sound.enabled) {
-    master.gain.setTargetAtTime(masterLevel(), context.currentTime, 0.08);
-  }
+  state.sound.volume = Math.max(0, Math.min(1, Number(volume) || 0));
+  if (kit && context && state.sound.enabled) kit.setMaster(MASTER * state.sound.volume, context.currentTime);
   publish();
 }
 
-function midiToFreq(midi) {
-  return 440 * 2 ** ((midi - 69) / 12);
-}
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
-function rootMidi() {
-  return 57 + (state.seed % 6);
-}
-
-function pitch(nx, scale, registerShift = 0) {
-  const degrees = DEGREES[state.sound.setting] || DEGREES.ambient;
-  const span = degrees.length * 2;
-  const index = Math.floor(clamp(nx, 0, 0.999) * span);
-  const octave = Math.floor(index / degrees.length);
-  const degree = degrees[index % degrees.length];
-  const sizeDrop = scale > 0.85 ? 12 : scale < 0.55 ? -12 : 0;
-  const midi = rootMidi() + degree + octave * 12 - sizeDrop + registerShift;
-  return midiToFreq(clamp(midi, 36, 84));
-}
-
 function ensureGraph() {
-  if (master || !sketch) return;
+  if (kit || !sketch) return;
   context = sketch.getAudioContext();
-  const compressor = context.createDynamicsCompressor();
-  compressor.threshold.value = -22;
-  compressor.knee.value = 8;
-  compressor.ratio.value = 3;
-  compressor.attack.value = 0.008;
-  compressor.release.value = 0.18;
+  kit = createKit(context, context.destination);
+}
 
-  master = context.createGain();
-  master.gain.value = 0;
-  compressor.connect(master);
-  master.connect(context.destination);
+function hush() {
+  if (kit && context) kit.hush(context.currentTime);
+}
 
-  voices = Array.from({ length: VOICE_LIMIT }, () => {
-    const osc = context.createOscillator();
-    const partial = context.createOscillator();
-    const gain = context.createGain();
-    const partialGain = context.createGain();
-    osc.type = 'sine';
-    partial.type = 'sine';
-    gain.gain.value = 0.0001;
-    partialGain.gain.value = 0.0001;
-    osc.connect(gain);
-    partial.connect(partialGain);
-    partialGain.connect(gain);
-    gain.connect(compressor);
-    osc.start();
-    partial.start();
-    return { osc, partial, gain, partialGain, busyUntil: 0 };
-  });
+function level() {
+  return expression().level;
+}
 
-  const length = Math.floor(context.sampleRate * 0.08);
-  noiseBuffer = context.createBuffer(1, length, context.sampleRate);
-  const channel = noiseBuffer.getChannelData(0);
-  for (let index = 0; index < length; index += 1) {
-    const fade = 1 - index / length;
-    channel[index] = (Math.random() * 2 - 1) * fade * fade;
+function playDegree(time, degree, register, voice, cutoff, send) {
+  if (!kit) return;
+  const frequency = frequencyFor(state.seed, state.sound.harmony, degree, register);
+  const amount = level();
+  let played = false;
+  if (voice === 'mallet') played = kit.mallet(time, frequency, amount, cutoff, send);
+  else if (voice === 'bass') played = kit.bass(time, frequency / 2, amount);
+  else if (voice === 'pad') played = kit.pad(time, frequency, amount, cutoff);
+  else played = kit.keys(time, frequency, amount, cutoff, send);
+  if (played) notes += 1;
+}
+
+function voiceAt(index) {
+  const list = state.fieldSound.voices || [];
+  if (!list.length) {
+    return {
+      nx: state.pointer.nx,
+      ny: state.pointer.ny,
+      scale: state.fieldSound.meanScale || 1,
+      degree: expression().degree,
+      id: null,
+    };
   }
+  return list[index % list.length];
 }
 
-function hush(now) {
-  if (!master || !context) return;
-  const time = now || context.currentTime;
-  master.gain.setTargetAtTime(0, time, 0.12);
-}
+function scheduleGrid(time, step, eighth) {
+  const setting = state.sound.setting;
+  const place = step % 8;
+  const feel = expression();
+  const send = delayAmount();
+  const voice = voiceAt(step);
+  const register = registerForScale(voice.scale || 1);
+  const degree = (voice.degree || 0) + MOTIF[place] + motifShift;
+  state.fieldSound.playedId = voice.id;
+  if (place === 0 && step > 0 && step % 64 === 0) motifShift = (motifShift + 1) % scaleFor(state.sound.harmony).length;
 
-function masterLevel() {
-  return MASTER * Math.max(0, Math.min(1, state.sound.volume));
-}
-
-function openMaster(now) {
-  master.gain.setTargetAtTime(masterLevel(), now, 0.2);
-}
-
-function claimVoice(time) {
-  let chosen = voices.find((voice) => voice.busyUntil <= time);
-  if (!chosen) {
-    chosen = voices.reduce((earliest, voice) => (
-      voice.busyUntil < earliest.busyUntil ? voice : earliest
-    ));
+  if (setting === 'ambient') {
+    if (place === 0) {
+      playDegree(time, degree, register, 'keys', feel.cutoff, send * 0.6);
+      playDegree(time, degree + 2, register, 'pad', feel.cutoff, 0.1);
+      playDegree(time, degree + 4, register - 12, 'pad', feel.cutoff * 0.8, 0.05);
+    } else if (place === 5) {
+      playDegree(time, degree + 4, register + 12, 'mallet', feel.cutoff, send);
+    }
+    return;
   }
-  return chosen;
+
+  if (setting === 'rhythmic') {
+    if (place === 0 || place === 4) {
+      kit.kick(time, feel.level);
+      pulses += 1;
+      playDegree(time, place === 0 ? 0 : 4, -12, 'bass', 400, 0);
+    }
+    if (place === 2 || place === 6) {
+      kit.snare(time, feel.level * 0.85);
+      pulses += 1;
+    }
+    if (!(state.sound.complexity < 0.28 && place % 2 === 1)) {
+      kit.hat(time, place % 2 === 0 ? feel.level : feel.level * 0.45);
+      pulses += 1;
+    }
+    if (place % 2 === 1) playDegree(time + eighth * 0.02, degree, register + 12, 'mallet', feel.cutoff, send);
+    if (place === 0) playDegree(time, (voice.degree || 0) + motifShift, register, 'keys', feel.cutoff, send * 0.5);
+    return;
+  }
+
+  if (step % 6 === 0) {
+    kit.kick(time, feel.level * 0.8);
+    pulses += 1;
+  }
+  if (step % 2 === 0) {
+    kit.hat(time, feel.level * 0.55);
+    pulses += 1;
+  }
+  if (step % 3 === 0) playDegree(time, degree + 1, register + 12, 'mallet', feel.cutoff, send);
+  if (step % 4 === 1) playDegree(time, degree + 3, register, 'keys', feel.cutoff, send);
+  if (step % 5 === 0) playDegree(time, degree, -12, 'bass', 420, 0);
 }
 
-function strike(time, frequency, duration, partialMix, partialRatio) {
-  if (!context) return;
-  const voice = claimVoice(time);
-  const peak = state.sound.setting === 'ambient' ? 0.14 : 0.11;
-  voice.busyUntil = time + duration + 0.05;
-  voice.osc.frequency.setValueAtTime(frequency, time);
-  voice.partial.frequency.setValueAtTime(frequency * partialRatio, time);
-  envelope(voice.gain.gain, time, peak, duration);
-  envelope(voice.partialGain.gain, time, peak * partialMix, Math.min(0.22, duration * 0.45));
-  notes += 1;
-}
-
-function envelope(param, time, peak, duration) {
-  const top = Math.max(0.0002, peak);
-  param.cancelScheduledValues(time);
-  param.setValueAtTime(0.0001, time);
-  param.exponentialRampToValueAtTime(top, time + 0.02);
-  param.exponentialRampToValueAtTime(0.0001, time + Math.max(0.08, duration));
+function advance(now) {
+  const horizon = 0.18;
+  const eighthAt = (step) => 60 / tempoNow(step) / 2;
+  if (!nextTime || nextTime < now - 0.25) nextTime = now + 0.06;
+  let scheduled = 0;
+  while (nextTime < now + horizon && scheduled < 4) {
+    const eighth = eighthAt(stepIndex);
+    scheduleGrid(nextTime, stepIndex, eighth);
+    stepIndex += 1;
+    nextTime += eighth;
+    scheduled += 1;
+  }
 }
 
 function playEvent(event, time) {
-  const scale = event.scale || state.fieldSound.meanScale || 1;
-  const duration = (0.28 + Math.min(1.4, scale) * 0.7) * (state.sound.setting === 'rhythmic' ? 0.55 : 1);
-  const frequency = pitch(event.nx, scale);
-  if (event.type === 'create' || event.type === 'divide') {
-    const metallic = state.sound.setting === 'experimental' ? 0.42 : 0.22;
-    strike(time, frequency, duration * 1.15, metallic, state.sound.setting === 'experimental' ? 2.97 : 2.51);
+  const feel = expression();
+  const register = registerForScale(event.scale || 1);
+  const degree = event.degree == null ? feel.degree : event.degree;
+  const send = delayAmount();
+  if (event.type === 'focus') {
+    playDegree(time, degree + 4, register + 12, 'mallet', feel.cutoff, send);
+    state.fieldSound.playedId = event.id;
     return;
   }
-  if (event.type === 'turn') {
-    if (state.sound.setting === 'ambient') return;
-    strike(time, frequency, duration * 0.6, 0.08, 2);
+  if (event.type === 'overlap') {
+    playDegree(time, degree + 2, register, 'keys', feel.cutoff, send * 0.4);
     return;
   }
-  if (event.type === 'collide') {
-    strike(time, frequency * 2, 0.18, 0.5, 2.9);
+  if (event.type === 'phrase') {
+    playDegree(time, degree, register + (event.scale < 0.8 ? 12 : 0), 'mallet', feel.cutoff, send);
     return;
   }
-  if (event.type === 'merge') {
-    strike(time, frequency / 2, duration * 1.4, 0.12, 2);
-  }
-}
-
-function pulse(time, frequency) {
-  if (!noiseBuffer) return;
-  const source = context.createBufferSource();
-  const filter = context.createBiquadFilter();
-  const gain = context.createGain();
-  source.buffer = noiseBuffer;
-  filter.type = 'bandpass';
-  filter.frequency.value = clamp(frequency * 3, 180, 2400);
-  filter.Q.value = 4;
-  source.connect(filter);
-  filter.connect(gain);
-  gain.connect(master);
-  envelope(gain.gain, time, 0.045, 0.09);
-  source.onended = () => {
-    source.disconnect();
-    filter.disconnect();
-    gain.disconnect();
-  };
-  source.start(time);
-  source.stop(time + 0.12);
-  pulses += 1;
-}
-
-function gridHits(count) {
-  let hits;
-  if (count < 6) hits = [0];
-  else if (count < 14) hits = [0, 4];
-  else if (count < 22) hits = [0, 3, 4];
-  else hits = [0, 2, 3, 5];
-  if (state.sound.setting === 'experimental') hits = hits.concat(6);
-  return hits;
-}
-
-function scheduleRhythm(now) {
-  if (state.sound.setting === 'ambient') {
-    nextGrid = 0;
-    return;
-  }
-  if (!nextGrid || nextGrid < now - 0.2) {
-    nextGrid = now + 0.12;
-    gridIndex = 0;
-  }
-  const step = state.sound.setting === 'experimental' ? 0.38 : 0.5;
-  const hits = gridHits(state.fieldSound.count || 1);
-  let scheduled = 0;
-  while (nextGrid < now + 0.18 && scheduled < NOTE_BATCH) {
-    if (hits.includes(gridIndex % 8)) {
-      const nx = (gridIndex % DEGREES[state.sound.setting].length) / DEGREES[state.sound.setting].length;
-      pulse(nextGrid, pitch(nx, state.fieldSound.meanScale, -12));
-      scheduled += 1;
-    }
-    gridIndex += 1;
-    nextGrid += step;
-  }
-}
-
-function fieldVoice(beat) {
-  const list = state.fieldSound.voices;
-  if (list && list.length) return list[beat % list.length];
-  return {
-    nx: state.pointer.nx,
-    ny: state.pointer.ny,
-    scale: state.fieldSound.meanScale || 1,
-  };
-}
-
-function scheduleScore(now) {
-  const step = state.sound.setting === 'experimental' ? 0.42
-    : state.sound.setting === 'rhythmic' ? 0.5
-    : 0.76;
-  const beat = Math.floor(now / step);
-  if (scoredBeat >= 0 && beat <= scoredBeat) return;
-  scoredBeat = beat;
-  const agent = fieldVoice(beat);
-  const ny = agent.ny == null ? state.pointer.ny : agent.ny;
-  const partial = 0.08 + (1 - clamp(ny, 0, 1)) * 0.34;
-  const register = state.pointer.ny < 0.28 ? 12 : 0;
-  const frequency = pitch(agent.nx, agent.scale || 1, register);
-  if (state.sound.setting === 'ambient') {
-    if (beat % 2 !== 0) return;
-    strike(now + 0.02, frequency, 1.1, partial, 2.51);
-    return;
-  }
-  if (state.sound.setting === 'rhythmic') {
-    if (beat % 4 !== 3) strike(now + 0.02, frequency, 0.48, partial, 2.51);
-    return;
-  }
-  strike(now + 0.02, frequency, 0.34, Math.max(partial, 0.28), 2.97);
+  const voice = event.scale > 1.05 ? 'keys' : 'mallet';
+  playDegree(time, degree, register, voice, feel.cutoff, send);
+  state.fieldSound.playedId = event.id;
 }
 
 function drain(now) {
-  const batch = state.soundEvents.splice(0, NOTE_BATCH);
+  const batch = state.soundEvents.splice(0, 2);
   state.soundEvents.length = 0;
-  batch.forEach((event, index) => playEvent(event, now + index * 0.04));
+  batch.forEach((event, index) => {
+    const soon = event.type === 'focus' || event.type === 'create' || event.type === 'divide';
+    playEvent(event, soon ? now + 0.03 + index * 0.02 : nextTime);
+  });
 }
 
-function keysChanged(keys) {
-  const next = keys.join('');
-  const started = next.length > previousKeys.length;
-  previousKeys = next;
-  return started;
-}
-
-export function renderSound(keys = []) {
+export function renderSound() {
   if (!state.sound.enabled || state.paused || state.mode === 'legacy') {
     state.soundEvents.length = 0;
     hush();
@@ -303,22 +199,22 @@ export function renderSound(keys = []) {
   }
   try {
     ensureGraph();
-    if (!context) return;
-    const now = context.currentTime;
-    openMaster(now);
-    scheduleScore(now);
-    if (keysChanged(keys)) {
-      state.soundEvents.push({
-        type: 'create',
-        nx: state.pointer.nx,
-        ny: state.pointer.ny,
-        scale: state.fieldSound.meanScale || 1,
-      });
+    if (!context || !kit) return;
+    if (context.state !== 'running') {
+      publish();
+      return;
     }
+    const now = context.currentTime;
+    const feel = expression();
+    kit.setMaster(MASTER * state.sound.volume, now);
+    kit.setTone(feel.cutoff, now);
+    const bpm = state.fieldSound.liveTempo || state.sound.tempo || 92;
+    kit.setDelay(delayTime(bpm), 0.24, delayAmount(), now);
+    advance(now);
     drain(now);
-    scheduleRhythm(now);
     publish();
   } catch (error) {
+    document.documentElement.dataset.soundError = error && error.message ? error.message : String(error);
     console.warn('Colorverse sound skipped a frame.', error);
   }
 }
@@ -338,9 +234,8 @@ export function setSoundEnabled(enabled, setting) {
     state.sound.enabled = false;
   }
   if (!state.sound.enabled) hush();
-  else if (context) openMaster(context.currentTime);
-  nextGrid = 0;
-  scoredBeat = -1;
+  else if (context && kit) kit.setMaster(MASTER * state.sound.volume, context.currentTime);
+  nextTime = 0;
   publish();
   return state.sound.enabled;
 }
@@ -353,4 +248,92 @@ export function chooseSoundSetting(setting) {
   if (!SETTINGS.includes(setting)) return state.sound.enabled;
   if (state.sound.enabled && state.sound.setting === setting) return setSoundEnabled(false);
   return setSoundEnabled(true, setting);
+}
+
+export function auditionVoices() {
+  if (!state.sound.enabled) setSoundEnabled(true, state.sound.setting);
+  ensureGraph();
+  if (!context || !kit) return;
+  const now = context.currentTime + 0.08;
+  const cutoff = 1800;
+  kit.setMaster(MASTER * state.sound.volume, now);
+  kit.keys(now, frequencyFor(state.seed, state.sound.harmony, 0, 0), 1, cutoff, 0.15);
+  kit.mallet(now + 0.55, frequencyFor(state.seed, state.sound.harmony, 4, 12), 1, cutoff, 0.2);
+  kit.bass(now + 1.1, frequencyFor(state.seed, state.sound.harmony, 0, -12), 1);
+  kit.kick(now + 1.65, 1);
+  kit.snare(now + 2.05, 1);
+  kit.hat(now + 2.35, 1);
+  kit.pad(now + 2.7, frequencyFor(state.seed, state.sound.harmony, 2, 0), 1, cutoff);
+  notes += 4;
+  pulses += 3;
+  publish();
+}
+
+function writeWav(buffer) {
+  const channels = buffer.numberOfChannels;
+  const rate = buffer.sampleRate;
+  const length = buffer.length;
+  const bytes = new ArrayBuffer(44 + length * channels * 2);
+  const view = new DataView(bytes);
+  const text = (offset, value) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  text(0, 'RIFF');
+  view.setUint32(4, 36 + length * channels * 2, true);
+  text(8, 'WAVE');
+  text(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  text(36, 'data');
+  view.setUint32(40, length * channels * 2, true);
+  let offset = 44;
+  for (let index = 0; index < length; index += 1) {
+    for (let channel = 0; channel < channels; channel += 1) {
+      const sample = Math.max(-1, Math.min(1, buffer.getChannelData(channel)[index]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([bytes], { type: 'audio/wav' });
+}
+
+export async function saveSample() {
+  const rate = 44100;
+  const seconds = 4;
+  const offline = new OfflineAudioContext(2, rate * seconds, rate);
+  const sampleKit = createKit(offline, offline.destination);
+  sampleKit.setMaster(0.7, 0);
+  const bpm = 92;
+  const eighth = 60 / bpm / 2;
+  const harmony = harmonyName(state.sound.harmony);
+  let step = 0;
+  for (let time = 0.05; time < seconds - 0.2; time += eighth) {
+    const place = step % 8;
+    const degree = MOTIF[place];
+    const frequency = frequencyFor(state.seed, harmony, degree, 12);
+    const low = frequencyFor(state.seed, harmony, 0, -12);
+    if (place === 0 || place === 4) {
+      sampleKit.kick(time, 1);
+      sampleKit.bass(time, place === 0 ? low : frequencyFor(state.seed, harmony, 4, -12), 1);
+    }
+    if (place === 2 || place === 6) sampleKit.snare(time, 0.8);
+    sampleKit.hat(time, place % 2 === 0 ? 0.8 : 0.4);
+    if (place % 2 === 1) sampleKit.mallet(time, frequency, 0.9, 2200, 0.18);
+    if (place === 0) sampleKit.keys(time, frequencyFor(state.seed, harmony, degree, 0), 0.8, 1600, 0.12);
+    step += 1;
+  }
+  const rendered = await offline.startRendering();
+  const blob = writeWav(rendered);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `colorverse-voices-${state.seed}.wav`;
+  link.click();
+  URL.revokeObjectURL(url);
+  return midiFor(state.seed, harmony, 0, 0);
 }

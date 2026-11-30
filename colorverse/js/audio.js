@@ -31,9 +31,11 @@ export function confirmAudioContext(instance) {
 }
 
 export {
+  auditionVoices,
   bindSketch as attachSound,
   chooseSoundSetting,
   renderSound as hearField,
+  saveSample,
   setMasterVolume,
   setSoundEnabled,
   soundEnabled as soundOn,

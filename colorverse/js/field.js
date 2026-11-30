@@ -2,12 +2,15 @@ import { applyAttract, drawForces } from './algorithms/attract.js';
 import { applyFlow } from './algorithms/flow.js';
 import { colorShift } from './algorithms/oscillate.js';
 import { applyRecurse } from './algorithms/recurse.js';
+import { behaviorFor, stepEcosystem } from './behaviors.js';
+import { degreeFromPosition, registerForScale, scaleFor } from './music/harmony.js';
 import { createRng } from './seed.js';
 import { paintAgent, setStrokeScale } from './shapes.js';
 import { state } from './state.js';
 
 let agents = [];
 let step = 0;
+let serial = 1;
 let trail = null;
 let live = null;
 let bufferWidth = 0;
@@ -17,6 +20,31 @@ let needsCapture = true;
 function wrap01(value) {
   const wrapped = value % 1;
   return wrapped < 0 ? wrapped + 1 : wrapped;
+}
+
+function stamp(agent, introduced) {
+  if (agent.id == null) {
+    agent.id = serial;
+    agent.order = serial;
+    serial += 1;
+  }
+  if (agent.order == null) agent.order = agent.id;
+  if (!agent.behavior) agent.behavior = behaviorFor(agent.id, state.ecosystemMix);
+  if (agent.age == null) agent.age = 0;
+  if (agent.energy == null) agent.energy = 0.35 + (agent.id % 7) * 0.08;
+  if (agent.pace == null) agent.pace = 0.7 + (agent.id % 5) * 0.08;
+  if (agent.pulse == null) agent.pulse = 0;
+  if (introduced) agent.introduced = true;
+  const span = scaleFor(state.sound.harmony).length;
+  agent.music = agent.music || {
+    degree: degreeFromPosition(agent.nx, span * 2),
+    register: registerForScale(agent.scale || 1),
+  };
+  return agent;
+}
+
+function byOrder(list) {
+  return list.slice().sort((left, right) => (left.order || 0) - (right.order || 0));
 }
 
 function spawn(seed) {
@@ -47,7 +75,7 @@ function spawn(seed) {
       vy: 0,
     });
   }
-  return next;
+  return next.map((agent) => stamp(agent, false));
 }
 
 function publishMotion() {
@@ -58,10 +86,18 @@ function publishMotion() {
   state.fieldSound.count = living.length;
   state.fieldSound.meanScale = meanScale;
   state.fieldSound.voices = living.slice(0, 8).map((agent) => ({
+    id: agent.id,
     nx: agent.nx,
     ny: agent.ny,
     scale: agent.scale || 1,
+    degree: agent.music ? agent.music.degree : 0,
+    behavior: agent.behavior,
   }));
+  if (state.fieldSound.playedId != null) {
+    const heard = agents.find((agent) => agent.id === state.fieldSound.playedId);
+    if (heard) heard.pulse = 1;
+    state.fieldSound.playedId = null;
+  }
   const root = document.documentElement;
   root.dataset.step = String(step);
   root.dataset.agents = String(agents.length);
@@ -145,6 +181,7 @@ export function resetField(p) {
   document.documentElement.dataset.forces = '0';
   document.documentElement.dataset.force = '';
   state.pointerEnergy = 0;
+  serial = 1;
   agents = spawn(state.seed >>> 0);
   fitDensity();
   state.soundEvents.length = 0;
@@ -160,7 +197,7 @@ export function resetField(p) {
 
 function extraAgent(index) {
   const rng = createRng((state.seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0);
-  return {
+  return stamp({
     nx: 0.12 + rng() * 0.76,
     ny: 0.1 + rng() * 0.8,
     recipe: index % 10,
@@ -172,12 +209,12 @@ function extraAgent(index) {
     introduced: false,
     vx: 0,
     vy: 0,
-  };
+  }, false);
 }
 
 export function fitDensity() {
   const cap = state.density;
-  while (agents.length > cap) agents.pop();
+  while (agents.length > cap) retireOldest();
   while (agents.length < cap) agents.push(extraAgent(agents.length));
   publishMotion();
 }
@@ -204,15 +241,20 @@ function integrate() {
 }
 
 function livingAgents() {
-  if (state.mode === 'autonomous') return agents;
-  return agents.filter((agent) => agent.introduced);
+  if (state.mode === 'manual') return agents.filter((agent) => agent.introduced);
+  return agents;
 }
 
 function paintAgents(surface, palette, list) {
   const shifting = state.mode === 'autonomous' && state.algorithms.oscillate;
   surface.rectMode(surface.CORNER);
-  for (const agent of list) {
-    paintAgent(surface, state.mode, palette, state.pointer, agent, colorShift(agent, step, shifting));
+  for (const agent of byOrder(list)) {
+    const pulse = agent.pulse || 0;
+    const shown = pulse > 0.02
+      ? { ...agent, scale: (agent.scale || 1) * (1 + pulse * 0.08) }
+      : agent;
+    paintAgent(surface, state.mode, palette, state.pointer, shown, colorShift(agent, step, shifting));
+    if (agent.pulse > 0) agent.pulse *= 0.9;
   }
 }
 
@@ -230,15 +272,65 @@ function rememberShape(point, recipe) {
     vx: 0,
     vy: 0,
   };
+  stamp(agent, true);
   agents.push(agent);
-  while (agents.length > state.density) agents.shift();
-  cue({ type: 'create', nx: agent.nx, ny: agent.ny, scale: agent.scale });
+  retireOldest(paletteMemory);
+  cue({
+    type: 'create',
+    id: agent.id,
+    nx: agent.nx,
+    ny: agent.ny,
+    scale: agent.scale,
+    degree: agent.music.degree,
+  });
   return agent;
+}
+
+let paletteMemory = null;
+
+function retireOldest() {
+  const palette = paletteMemory;
+  while (agents.length > state.density) {
+    let oldest = agents[0];
+    for (const agent of agents) {
+      if ((agent.order || 0) < (oldest.order || 0)) oldest = agent;
+    }
+    if (palette && trail) {
+      paintAgent(trail, state.mode, palette, state.pointer, oldest, 0);
+    }
+    agents = agents.filter((agent) => agent !== oldest);
+  }
 }
 
 let earCooldown = 0;
 let touchCooldown = 0;
 let gestureHeard = false;
+let phraseCooldown = 0;
+
+export function promoteAt(nx, ny) {
+  let chosen = null;
+  let best = 0.09;
+  for (const agent of livingAgents()) {
+    const distance = Math.hypot(agent.nx - nx, agent.ny - ny);
+    if (distance < best) {
+      best = distance;
+      chosen = agent;
+    }
+  }
+  if (!chosen) return null;
+  serial += 1;
+  chosen.order = serial;
+  chosen.pulse = 1;
+  cue({
+    type: 'focus',
+    id: chosen.id,
+    nx: chosen.nx,
+    ny: chosen.ny,
+    scale: chosen.scale || 1,
+    degree: chosen.music ? chosen.music.degree : 0,
+  });
+  return chosen;
+}
 
 const EVENT_QUEUE = 12;
 
@@ -312,7 +404,12 @@ export function stepField(p, palette) {
     needsCapture = true;
     return;
   }
+  paletteMemory = palette;
   ensureTrail(p, palette);
+  if (state.promoteRequest) {
+    promoteAt(state.promoteRequest.nx, state.promoteRequest.ny);
+    state.promoteRequest = null;
+  }
   if (state.paused) {
     paintPending();
     if (state.drawing) stampGesture(palette);
@@ -322,37 +419,78 @@ export function stepField(p, palette) {
 
   const flags = state.algorithms;
   const autonomous = state.mode === 'autonomous';
+  const ecosystem = state.mode === 'ecosystem';
   const steered = state.pointerEnergy > 0.02 || Boolean(state.dragForce);
   const freeRun = autonomous && flags.flow;
   const dragging = Boolean(state.dragForce);
   const attractOn = autonomous && flags.attract;
-  const living = livingAgents();
+  let living = livingAgents();
 
-  if (freeRun || steered) {
+  if (ecosystem) {
+    step += 1;
+    const children = stepEcosystem(p, living, step, state.seed >>> 0, state.ecosystemMix, state.density);
+    for (const child of children) {
+      stamp(child, true);
+      agents.push(child);
+      cue({
+        type: 'divide',
+        id: child.id,
+        nx: child.nx,
+        ny: child.ny,
+        scale: child.scale,
+        degree: child.music.degree,
+      });
+    }
+    retireOldest();
+    integrate();
+  } else if (freeRun || steered) {
     step += 1;
     applyFlow(p, living, step, state.pointer, state.pointerEnergy, freeRun);
   } else {
     settle();
   }
 
-  if (dragging || attractOn) {
+  if (!ecosystem && (dragging || attractOn)) {
     const forces = dragging ? state.forces.concat(state.dragForce) : state.forces;
     applyAttract(living, state.pointer, forces, state.pointerEnergy, dragging);
   }
-  if (freeRun || steered || dragging || attractOn) integrate();
+  if (!ecosystem && (freeRun || steered || dragging || attractOn)) integrate();
   const before = agents.length;
   if (autonomous && flags.recurse) applyRecurse(agents, step, state.seed >>> 0, state.density);
-  if (agents.length > before) {
-    const child = agents[agents.length - 1];
-    cue({ type: 'divide', nx: child.nx, ny: child.ny, scale: child.scale || 0.5 });
+  for (const agent of agents) {
+    if (agent.id == null) {
+      stamp(agent, true);
+      cue({
+        type: 'divide',
+        id: agent.id,
+        nx: agent.nx,
+        ny: agent.ny,
+        scale: agent.scale || 0.5,
+        degree: agent.music.degree,
+      });
+    }
   }
+  if (agents.length > before && !ecosystem) {
+    const child = agents[agents.length - 1];
+    if (!state.soundEvents.some((event) => event.id === child.id)) {
+      cue({ type: 'divide', id: child.id, nx: child.nx, ny: child.ny, scale: child.scale || 0.5, degree: child.music && child.music.degree });
+    }
+  }
+  living = livingAgents();
   listen(living);
 
   state.pointerEnergy *= 0.9;
   paintPending();
-  if (state.drawing && !gestureHeard) {
-    gestureHeard = true;
-    cue({ type: 'create', nx: state.pointer.nx, ny: state.pointer.ny, scale: 1 });
+  if (phraseCooldown > 0) phraseCooldown -= 1;
+  if (state.drawing && phraseCooldown === 0) {
+    phraseCooldown = 16;
+    cue({
+      type: 'phrase',
+      nx: state.pointer.nx,
+      ny: state.pointer.ny,
+      scale: state.fieldSound.meanScale || 1,
+      degree: Math.floor(state.pointer.nx * 8),
+    });
   }
   if (!state.drawing) gestureHeard = false;
   if (state.drawing) stampGesture(palette);

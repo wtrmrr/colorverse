@@ -39,6 +39,7 @@
       <div class="choices" role="group" aria-labelledby="mode-label">
         <button type="button" data-mode-choice="autonomous" aria-pressed="true">Autonomous</button>
         <button type="button" data-mode-choice="manual" aria-pressed="false">Manual</button>
+        <button type="button" data-mode-choice="ecosystem" aria-pressed="false">Ecosystem</button>
         <button type="button" data-mode-choice="legacy" aria-pressed="false">Legacy</button>
       </div>
     </div>
@@ -95,7 +96,46 @@
           <label for="volume">Volume <span id="volume-value">100%</span></label>
           <input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-valuetext="100%">
         </div>
-        <p id="sound-note" class="note">Sound stays off until a mode is chosen. M toggles it.</p>
+        <div class="slider">
+          <label for="tempo">Tempo <span id="tempo-value">92 BPM</span></label>
+          <input id="tempo" type="range" min="60" max="140" step="1" value="92" aria-valuetext="92 BPM">
+        </div>
+        <div class="slider">
+          <label for="complexity">Phrase <span id="complexity-value">Phrase</span></label>
+          <input id="complexity" type="range" min="0" max="1" step="0.01" value="0.45" aria-valuetext="Phrase">
+        </div>
+        <p class="group-label" id="harmony-label">Harmony</p>
+        <div class="choices" role="group" aria-labelledby="harmony-label">
+          <button type="button" data-harmony="pentatonic" aria-pressed="true">Pentatonic</button>
+          <button type="button" data-harmony="dorian" aria-pressed="false">Dorian</button>
+          <button type="button" data-harmony="lydian" aria-pressed="false">Lydian</button>
+        </div>
+        <p class="group-label" id="performance-label">Performance</p>
+        <div class="choices" role="group" aria-labelledby="performance-label">
+          <button type="button" id="gesture-tempo" aria-pressed="false">Gesture tempo</button>
+        </div>
+        <div class="slider">
+          <label for="delay-mix">Delay <span id="delay-mix-value">22%</span></label>
+          <input id="delay-mix" type="range" min="0" max="0.42" step="0.01" value="0.22" aria-valuetext="22%">
+        </div>
+        <div class="choices" role="group" aria-label="Delay division">
+          <button type="button" data-delay-division="eighth" aria-pressed="false">Eighth</button>
+          <button type="button" data-delay-division="dotted" aria-pressed="true">Dotted</button>
+          <button type="button" data-delay-division="quarter" aria-pressed="false">Quarter</button>
+        </div>
+        <div class="slider">
+          <label for="intensity">Interaction <span id="intensity-value">70%</span></label>
+          <input id="intensity" type="range" min="0.2" max="1" step="0.01" value="0.7" aria-valuetext="70%">
+        </div>
+        <div class="slider">
+          <label for="ecosystem-mix">Behaviors <span id="ecosystem-mix-value">Gather</span></label>
+          <input id="ecosystem-mix" type="range" min="0" max="1" step="0.01" value="0.45" aria-valuetext="Gather">
+        </div>
+        <div class="choices" role="group" aria-label="Audition">
+          <button type="button" id="hear-voices">Hear voices</button>
+          <button type="button" id="save-sample">Save sample</button>
+        </div>
+        <p id="sound-note" class="note">Sound stays off until a mode is chosen. Shift-click brings a form forward. M toggles sound.</p>
       </div>
 
       <form id="seed-form" class="seed-form">
@@ -120,6 +160,6 @@
   <p id="boot-error" class="boot-error" hidden></p>
   <noscript><p class="noscript">Colorverse needs JavaScript to draw the color field.</p></noscript>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=sound2"></script>
 </body>
 </html>

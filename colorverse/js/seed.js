@@ -1,6 +1,6 @@
 // Composition address. Parameters:
 // seed      integer 1–9 digits
-// conduct   autonomous | manual | legacy
+// conduct   autonomous | manual | ecosystem | legacy
 // palette   turquoise | mineral | dusk | ember
 // flow, recurse, attract, oscillate   1 or 0
 // density   4–24 forms
@@ -59,6 +59,10 @@ export function writeSetup() {
   url.searchParams.set('palette', state.paletteId);
   if (state.sound.setting === 'ambient') url.searchParams.delete('tone');
   else url.searchParams.set('tone', state.sound.setting);
+  url.searchParams.set('tempo', String(state.sound.tempo));
+  url.searchParams.set('harmony', state.sound.harmony);
+  if (state.mode === 'ecosystem') url.searchParams.set('mix', state.ecosystemMix.toFixed(2));
+  else url.searchParams.delete('mix');
   try {
     history.replaceState(null, '', url);
   } catch (error) {
@@ -70,7 +74,7 @@ const TONES = ['ambient', 'rhythmic', 'experimental'];
 
 function applySaved(params) {
   const conduct = params.get('conduct');
-  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy') {
+  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy' || conduct === 'ecosystem') {
     state.mode = conduct;
   }
   const palette = params.get('palette');
@@ -87,6 +91,10 @@ function applySaved(params) {
   state.sound.volume = readUnit(params, 'volume', state.sound.volume, 0, 1);
   const tone = params.get('tone');
   if (TONES.includes(tone)) state.sound.setting = tone;
+  const harmony = params.get('harmony');
+  if (harmony === 'pentatonic' || harmony === 'dorian' || harmony === 'lydian') state.sound.harmony = harmony;
+  if (params.has('tempo')) state.sound.tempo = Math.round(readUnit(params, 'tempo', state.sound.tempo, 60, 140));
+  if (params.has('mix')) state.ecosystemMix = readUnit(params, 'mix', state.ecosystemMix, 0, 1);
   state.sound.enabled = false;
   return specified;
 }
@@ -105,7 +113,7 @@ export function initSeed() {
   const parsed = raw && /^\d{1,9}$/.test(raw) ? Number(raw) : null;
   state.seed = parsed === null ? randomSeed() : parsed;
   const conduct = params.get('conduct');
-  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy') {
+  if (conduct === 'manual' || conduct === 'autonomous' || conduct === 'legacy' || conduct === 'ecosystem') {
     state.mode = conduct;
   }
   const specified = applySaved(params);
