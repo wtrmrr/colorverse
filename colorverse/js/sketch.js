@@ -55,8 +55,9 @@ export function startSketch(host) {
         if (generative() && !state.paused) applyVeil(surface, palette, state.trail);
 
         const keys = currentKeys();
-        const painting = state.mode === 'legacy' ? state.pointerDown : keys.length > 0;
-        if (painting) drawField(makeContext(surface, state.mode, palette, state.pointer), keys);
+        if (state.mode === 'legacy' && state.pointerDown) {
+          drawField(makeContext(surface, state.mode, palette, state.pointer), keys);
+        }
         if (fieldOpen()) presentField(p, palette);
         hearField(keys);
       } catch (error) {

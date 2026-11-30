@@ -6,7 +6,8 @@ import { clamp, degreeFromPosition, scaleFor } from './music/harmony.js';
 
 export function smoothGesture() {
   const previous = state.fieldSound.energy || 0;
-  const next = previous * 0.9 + (state.pointerEnergy || 0) * 0.1;
+  const live = Math.max(state.fieldSound.rawEnergy || 0, state.pointerEnergy || 0);
+  const next = Math.min(1, Math.max(live, previous * 0.84 + live * 0.32));
   state.fieldSound.energy = next;
   return next;
 }

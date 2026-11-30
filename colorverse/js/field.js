@@ -5,10 +5,11 @@ import { applyRecurse } from './algorithms/recurse.js';
 import { behaviorFor, stepEcosystem } from './behaviors.js';
 import { degreeFromPosition, registerForScale, scaleFor } from './music/harmony.js';
 import { createRng } from './seed.js';
-import { paintAgent, setStrokeScale } from './shapes.js';
-import { state } from './state.js';
+import { paintAgent, paintMotif, setStrokeScale } from './shapes.js';
+import { currentKeys, state } from './state.js';
 
 let agents = [];
+let keyMarks = [];
 let step = 0;
 let serial = 1;
 let trail = null;
@@ -22,11 +23,16 @@ function wrap01(value) {
   return wrapped < 0 ? wrapped + 1 : wrapped;
 }
 
+function takeOrder() {
+  const order = serial;
+  serial += 1;
+  return order;
+}
+
 function stamp(agent, introduced) {
   if (agent.id == null) {
-    agent.id = serial;
-    agent.order = serial;
-    serial += 1;
+    agent.id = takeOrder();
+    agent.order = agent.id;
   }
   if (agent.order == null) agent.order = agent.id;
   if (!agent.behavior) agent.behavior = behaviorFor(agent.id, state.ecosystemMix);
@@ -41,10 +47,6 @@ function stamp(agent, introduced) {
     register: registerForScale(agent.scale || 1),
   };
   return agent;
-}
-
-function byOrder(list) {
-  return list.slice().sort((left, right) => (left.order || 0) - (right.order || 0));
 }
 
 function spawn(seed) {
@@ -79,6 +81,7 @@ function spawn(seed) {
 }
 
 function publishMotion() {
+  const root = document.documentElement;
   const living = livingAgents();
   const meanScale = living.length
     ? living.reduce((sum, agent) => sum + (agent.scale || 1), 0) / living.length
@@ -93,12 +96,15 @@ function publishMotion() {
     degree: agent.music ? agent.music.degree : 0,
     behavior: agent.behavior,
   }));
+  const stack = sceneItems();
+  const front = stack[stack.length - 1];
+  root.dataset.front = front ? `${front.kind}:${front.order}` : '';
+  root.dataset.marks = String(keyMarks.length);
   if (state.fieldSound.playedId != null) {
     const heard = agents.find((agent) => agent.id === state.fieldSound.playedId);
     if (heard) heard.pulse = 1;
     state.fieldSound.playedId = null;
   }
-  const root = document.documentElement;
   root.dataset.step = String(step);
   root.dataset.agents = String(agents.length);
 }
@@ -182,6 +188,7 @@ export function resetField(p) {
   document.documentElement.dataset.force = '';
   state.pointerEnergy = 0;
   serial = 1;
+  keyMarks = [];
   agents = spawn(state.seed >>> 0);
   fitDensity();
   state.soundEvents.length = 0;
@@ -245,16 +252,144 @@ function livingAgents() {
   return agents;
 }
 
-function paintAgents(surface, palette, list) {
+function sceneItems() {
+  const items = livingAgents().map((agent) => ({
+    kind: 'agent',
+    order: agent.order || 0,
+    agent,
+  }));
+  for (const mark of keyMarks) {
+    items.push({
+      kind: mark.kind,
+      order: mark.order || 0,
+      mark,
+    });
+  }
+  items.sort((left, right) => left.order - right.order);
+  return items;
+}
+
+function paintMark(surface, palette, mark) {
+  const pointer = { nx: mark.nx, ny: mark.ny };
+  if (mark.kind === 'motif') {
+    paintMotif(surface, state.mode, palette, pointer, mark.key);
+    return;
+  }
+  paintAgent(surface, state.mode, palette, pointer, {
+    nx: mark.nx,
+    ny: mark.ny,
+    recipe: mark.recipe || 0,
+    scale: 1,
+    mirror: true,
+    phase: 0,
+    freq: 1,
+    depth: 0,
+  }, 0);
+}
+
+function paintScene(surface, palette) {
   const shifting = state.mode === 'autonomous' && state.algorithms.oscillate;
   surface.rectMode(surface.CORNER);
-  for (const agent of byOrder(list)) {
-    const pulse = agent.pulse || 0;
-    const shown = pulse > 0.02
-      ? { ...agent, scale: (agent.scale || 1) * (1 + pulse * 0.08) }
-      : agent;
-    paintAgent(surface, state.mode, palette, state.pointer, shown, colorShift(agent, step, shifting));
-    if (agent.pulse > 0) agent.pulse *= 0.9;
+  for (const item of sceneItems()) {
+    if (item.agent) {
+      const agent = item.agent;
+      const pulse = agent.pulse || 0;
+      const shown = pulse > 0.02
+        ? { ...agent, scale: (agent.scale || 1) * (1 + pulse * 0.08) }
+        : agent;
+      paintAgent(surface, state.mode, palette, state.pointer, shown, colorShift(agent, step, shifting));
+      if (agent.pulse > 0) agent.pulse *= 0.9;
+      continue;
+    }
+    paintMark(surface, palette, item.mark);
+  }
+}
+
+function cueKey(mark) {
+  const span = scaleFor(state.sound.harmony).length;
+  cue({
+    type: 'key',
+    key: mark.key,
+    id: mark.id,
+    nx: mark.nx,
+    ny: mark.ny,
+    scale: 1,
+    degree: degreeFromPosition(mark.nx, span * 2),
+  });
+}
+
+function syncMarks() {
+  const activeKeys = new Set(currentKeys());
+  for (const key of activeKeys) {
+    let mark = keyMarks.find((item) => item.kind === 'motif' && item.key === key);
+    if (!mark) {
+      const order = takeOrder();
+      mark = {
+        kind: 'motif',
+        key,
+        id: order,
+        order,
+        nx: state.pointer.nx,
+        ny: state.pointer.ny,
+        active: true,
+      };
+      keyMarks.push(mark);
+      cueKey(mark);
+    } else if (!mark.active) {
+      mark.active = true;
+      mark.order = takeOrder();
+      mark.nx = state.pointer.nx;
+      mark.ny = state.pointer.ny;
+      cueKey(mark);
+    } else {
+      mark.nx = state.pointer.nx;
+      mark.ny = state.pointer.ny;
+    }
+  }
+  for (const mark of keyMarks) {
+    if (mark.kind === 'motif' && !activeKeys.has(mark.key)) mark.active = false;
+  }
+
+  if (state.drawing) {
+    let gesture = keyMarks.find((item) => item.kind === 'gesture' && item.active);
+    if (!gesture) {
+      const order = takeOrder();
+      gesture = {
+        kind: 'gesture',
+        id: order,
+        order,
+        recipe: state.gestureRecipe,
+        nx: state.pointer.nx,
+        ny: state.pointer.ny,
+        active: true,
+      };
+      keyMarks.push(gesture);
+    } else {
+      gesture.nx = state.pointer.nx;
+      gesture.ny = state.pointer.ny;
+      gesture.recipe = state.gestureRecipe;
+    }
+  } else {
+    for (const mark of keyMarks) {
+      if (mark.kind === 'gesture' && mark.active) mark.active = false;
+    }
+  }
+  retireMarks();
+}
+
+function retireMarks() {
+  const settled = keyMarks.filter((mark) => !mark.active);
+  const cap = 6;
+  while (settled.length > cap) {
+    let oldest = settled[0];
+    for (const mark of settled) {
+      if (mark.order < oldest.order) oldest = mark;
+    }
+    if (paletteMemory && trail) paintMark(trail, paletteMemory, oldest);
+    const index = keyMarks.indexOf(oldest);
+    if (index >= 0) keyMarks.splice(index, 1);
+    const settledIndex = settled.indexOf(oldest);
+    if (settledIndex >= 0) settled.splice(settledIndex, 1);
   }
 }
 
@@ -318,8 +453,7 @@ export function promoteAt(nx, ny) {
     }
   }
   if (!chosen) return null;
-  serial += 1;
-  chosen.order = serial;
+  chosen.order = takeOrder();
   chosen.pulse = 1;
   cue({
     type: 'focus',
@@ -337,6 +471,7 @@ const EVENT_QUEUE = 12;
 function cue(event) {
   if (state.soundEvents.length >= EVENT_QUEUE) state.soundEvents.shift();
   state.soundEvents.push(event);
+  document.documentElement.dataset.lastCue = event.key ? `${event.type}:${event.key}` : event.type;
 }
 
 function listen(list) {
@@ -406,13 +541,15 @@ export function stepField(p, palette) {
   }
   paletteMemory = palette;
   ensureTrail(p, palette);
+  state.fieldSound.rawEnergy = state.pointerEnergy || 0;
   if (state.promoteRequest) {
     promoteAt(state.promoteRequest.nx, state.promoteRequest.ny);
     state.promoteRequest = null;
   }
+  syncMarks();
   if (state.paused) {
     paintPending();
-    if (state.drawing) stampGesture(palette);
+    if (state.drawing && step % 3 === 0) stampGesture(palette);
     publishMotion();
     return;
   }
@@ -493,7 +630,7 @@ export function stepField(p, palette) {
     });
   }
   if (!state.drawing) gestureHeard = false;
-  if (state.drawing) stampGesture(palette);
+  if (state.drawing && step % 3 === 0) stampGesture(palette);
   publishMotion();
 }
 
@@ -505,7 +642,7 @@ export function paintStill(surface, palette, viewWidth) {
   const scale = surface.width / Math.max(1, viewWidth || surface.width);
   setStrokeScale(scale);
   try {
-    paintAgents(surface, palette, livingAgents());
+    paintScene(surface, palette);
     if (state.forces.length) drawForces(surface, state.forces);
   } finally {
     setStrokeScale(1);
@@ -515,7 +652,7 @@ export function paintStill(surface, palette, viewWidth) {
 export function presentField(p, palette) {
   if (!fieldOpen() || !trail || !live) return;
   wipe(live);
-  paintAgents(live, palette, livingAgents());
+  paintScene(live, palette);
   if (state.forces.length) drawForces(live, state.forces);
   cover(p, palette);
   p.image(trail, 0, 0, p.width, p.height);

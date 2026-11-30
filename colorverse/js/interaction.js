@@ -130,6 +130,12 @@ function onKeyDown(event) {
   }
 
   if (generative() && controls.behaviors[key]) {
+    state.soundEvents.push({
+      type: 'key',
+      key,
+      nx: state.pointer.nx,
+      ny: state.pointer.ny,
+    });
     toggleAlgorithm(controls.behaviors[key]);
     event.preventDefault();
     return;

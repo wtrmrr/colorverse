@@ -17,8 +17,24 @@ let nextTime = 0;
 let stepIndex = 0;
 let notes = 0;
 let pulses = 0;
+let keyNotes = 0;
 let motifShift = 0;
 const MOTIF = [0, 2, 4, 2, 7, 4, 2, 0];
+const KEY_MUSIC = {
+  l: { voice: 'keys', shift: 0, register: 0 },
+  a: { voice: 'mallet', shift: 4, register: 12 },
+  s: { voice: 'mallet', shift: 2, register: 12 },
+  d: { voice: 'keys', shift: 0, register: -12 },
+  e: { voice: 'keys', shift: 2, register: 0 },
+  f: { voice: 'mallet', shift: 7, register: 12 },
+  g: { voice: 'keys', shift: 5, register: -12 },
+  h: { voice: 'mallet', shift: 4, register: 0 },
+  j: { voice: 'pad', shift: 2, register: 0 },
+  z: { voice: 'hat', shift: 0, register: 0 },
+  x: { voice: 'mallet', shift: 6, register: 12 },
+  q: { voice: 'keys', shift: 3, register: 0 },
+  v: { voice: 'pad', shift: 0, register: 0 },
+};
 
 export function bindSketch(instance) {
   sketch = instance;
@@ -39,9 +55,12 @@ function publish() {
   root.dataset.soundSetting = state.sound.setting;
   root.dataset.soundNotes = String(notes);
   root.dataset.soundPulses = String(pulses);
+  root.dataset.keyNotes = String(keyNotes);
   root.dataset.volume = state.sound.volume.toFixed(2);
   root.dataset.tempo = String(Math.round(state.fieldSound.liveTempo || state.sound.tempo || 92));
   root.dataset.harmony = harmonyName(state.sound.harmony);
+  root.dataset.lead = state.fieldSound.lead ? String(state.fieldSound.lead.degree) : '';
+  root.dataset.energy = (state.fieldSound.energy || 0).toFixed(2);
 }
 
 export function setMasterVolume(volume) {
@@ -90,6 +109,19 @@ function voiceAt(index) {
   return list[index % list.length];
 }
 
+function performing(feel) {
+  const keys = state.fieldSound.keys || [];
+  return keys.length > 0 || state.drawing || state.pointerDown || feel.energy > 0.12;
+}
+
+function melodicDegree(step, place, feel, voice) {
+  const lead = state.fieldSound.lead;
+  const led = lead && step < lead.until;
+  if (led) return lead.degree;
+  if (performing(feel)) return feel.degree;
+  return (voice.degree || 0) + MOTIF[place] + motifShift;
+}
+
 function scheduleGrid(time, step, eighth) {
   const setting = state.sound.setting;
   const place = step % 8;
@@ -97,7 +129,11 @@ function scheduleGrid(time, step, eighth) {
   const send = delayAmount();
   const voice = voiceAt(step);
   const register = registerForScale(voice.scale || 1);
-  const degree = (voice.degree || 0) + MOTIF[place] + motifShift;
+  const degree = melodicDegree(step, place, feel, voice);
+  const handsOn = performing(feel);
+  const leadVoice = state.fieldSound.lead && step < state.fieldSound.lead.until
+    ? state.fieldSound.lead.voice
+    : '';
   state.fieldSound.playedId = voice.id;
   if (place === 0 && step > 0 && step % 64 === 0) motifShift = (motifShift + 1) % scaleFor(state.sound.harmony).length;
 
@@ -106,8 +142,8 @@ function scheduleGrid(time, step, eighth) {
       playDegree(time, degree, register, 'keys', feel.cutoff, send * 0.6);
       playDegree(time, degree + 2, register, 'pad', feel.cutoff, 0.1);
       playDegree(time, degree + 4, register - 12, 'pad', feel.cutoff * 0.8, 0.05);
-    } else if (place === 5) {
-      playDegree(time, degree + 4, register + 12, 'mallet', feel.cutoff, send);
+    } else if (place === 5 || (handsOn && (place === 2 || place === 7))) {
+      playDegree(time, degree + 4, register + 12, leadVoice === 'keys' ? 'keys' : 'mallet', feel.cutoff, send);
     }
     return;
   }
@@ -119,15 +155,19 @@ function scheduleGrid(time, step, eighth) {
       playDegree(time, place === 0 ? 0 : 4, -12, 'bass', 400, 0);
     }
     if (place === 2 || place === 6) {
-      kit.snare(time, feel.level * 0.85);
+      kit.snare(time, feel.level * (handsOn ? 1 : 0.85));
       pulses += 1;
     }
-    if (!(state.sound.complexity < 0.28 && place % 2 === 1)) {
-      kit.hat(time, place % 2 === 0 ? feel.level : feel.level * 0.45);
+    if (handsOn || !(state.sound.complexity < 0.28 && place % 2 === 1)) {
+      const hat = place % 2 === 0 ? feel.level : feel.level * (handsOn ? 0.8 : 0.45);
+      kit.hat(time, hat);
       pulses += 1;
     }
-    if (place % 2 === 1) playDegree(time + eighth * 0.02, degree, register + 12, 'mallet', feel.cutoff, send);
-    if (place === 0) playDegree(time, (voice.degree || 0) + motifShift, register, 'keys', feel.cutoff, send * 0.5);
+    if (place % 2 === 1) {
+      const melody = leadVoice && leadVoice !== 'hat' && leadVoice !== 'pad' ? leadVoice : 'mallet';
+      playDegree(time + eighth * 0.02, degree, melody === 'keys' ? register : register + 12, melody, feel.cutoff, send);
+    }
+    if (place === 0) playDegree(time, degree, register, 'keys', feel.cutoff, send * (handsOn ? 0.85 : 0.5));
     return;
   }
 
@@ -158,13 +198,36 @@ function advance(now) {
   }
 }
 
+function rememberLead(degree, voice) {
+  state.fieldSound.lead = {
+    degree,
+    voice,
+    until: stepIndex + 16,
+  };
+}
+
 function playEvent(event, time) {
   const feel = expression();
   const register = registerForScale(event.scale || 1);
   const degree = event.degree == null ? feel.degree : event.degree;
   const send = delayAmount();
+  if (event.type === 'key') {
+    const music = KEY_MUSIC[event.key] || { voice: 'mallet', shift: 2, register: 12 };
+    const sung = degree + music.shift;
+    if (music.voice === 'hat') {
+      if (kit) kit.hat(time, feel.level);
+      pulses += 1;
+    } else {
+      playDegree(time, sung, music.register, music.voice, feel.cutoff, send);
+    }
+    keyNotes += 1;
+    rememberLead(sung, music.voice);
+    state.fieldSound.playedId = event.id;
+    return;
+  }
   if (event.type === 'focus') {
     playDegree(time, degree + 4, register + 12, 'mallet', feel.cutoff, send);
+    rememberLead(degree + 4, 'mallet');
     state.fieldSound.playedId = event.id;
     return;
   }
@@ -174,23 +237,25 @@ function playEvent(event, time) {
   }
   if (event.type === 'phrase') {
     playDegree(time, degree, register + (event.scale < 0.8 ? 12 : 0), 'mallet', feel.cutoff, send);
+    rememberLead(degree, 'mallet');
     return;
   }
   const voice = event.scale > 1.05 ? 'keys' : 'mallet';
   playDegree(time, degree, register, voice, feel.cutoff, send);
+  rememberLead(degree, voice);
   state.fieldSound.playedId = event.id;
 }
 
 function drain(now) {
-  const batch = state.soundEvents.splice(0, 2);
-  state.soundEvents.length = 0;
+  const batch = state.soundEvents.splice(0, 4);
   batch.forEach((event, index) => {
-    const soon = event.type === 'focus' || event.type === 'create' || event.type === 'divide';
-    playEvent(event, soon ? now + 0.03 + index * 0.02 : nextTime);
+    const soon = event.type === 'focus' || event.type === 'create' || event.type === 'divide' || event.type === 'key' || event.type === 'phrase';
+    playEvent(event, soon ? now + 0.02 + index * 0.03 : nextTime);
   });
 }
 
-export function renderSound() {
+export function renderSound(keys) {
+  if (Array.isArray(keys)) state.fieldSound.keys = keys;
   if (!state.sound.enabled || state.paused || state.mode === 'legacy') {
     state.soundEvents.length = 0;
     hush();

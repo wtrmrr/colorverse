@@ -257,6 +257,14 @@ function drawDust(ctx) {
   p.pop();
 }
 
+export function paintMotif(p, mode, palette, pointer, key) {
+  const motif = motifs.find((item) => item.key === key);
+  if (!motif || (mode === 'legacy' && !motif.legacy)) return;
+  p.rectMode(p.CORNER);
+  p.ellipseMode(p.CENTER);
+  motif.draw(makeContext(p, mode, palette, pointer));
+}
+
 export function drawField(ctx, keys) {
   const active = new Set(keys);
   for (const motif of motifs) {
